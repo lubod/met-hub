@@ -435,7 +435,7 @@ function MyRowsWind({
               <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center border border-white/15 shadow-sm">
                 <svg width="16px" height="16px" viewBox="0 0 24 24">
                   <polygon
-                    points="8 4, 12 20, 16 4"
+                    points="7 4, 12 20, 17 4, 12 8"
                     fill="rgba(255, 255, 255, 0.95)"
                     stroke="rgba(0, 0, 0, 0.4)"
                     strokeWidth="0.5"

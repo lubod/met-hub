@@ -277,6 +277,9 @@ export const translations = {
     "settings.deleteConfirm": "Confirm delete",
     "settings.deleteCancel": "Cancel",
     "settings.deleteNote": "Historical measurements remain safely in the database.",
+
+    // Wind rose
+    "wind.fromTooltip": "Wind from {cardinal} ({deg}°) — arrow shows wind flow direction",
   },
   sk: {
     // Header & Auth Menu
@@ -550,6 +553,9 @@ export const translations = {
     "settings.deleteConfirm": "Potvrdiť zmazanie",
     "settings.deleteCancel": "Zrušiť",
     "settings.deleteNote": "Historické merania ostanú bezpečne v databáze.",
+
+    // Wind rose
+    "wind.fromTooltip": "Vietor zo smeru {cardinal} ({deg}°) — šípka ukazuje smer prúdenia vetra",
   },
 } as const;
 

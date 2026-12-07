@@ -11,6 +11,7 @@ import {
   cardinalLabels,
   compassAxisLabels,
   i18n,
+  t,
   tSensor,
 } from "../i18n/i18n";
 
@@ -110,6 +111,11 @@ const WindRose = observer(({ appContext }: Props) => {
         <div
           role="button"
           tabIndex={0}
+          title={
+            dir != null
+              ? t("wind.fromTooltip", { cardinal, deg: Math.round(dir) })
+              : undefined
+          }
           className="w-full max-w-[210px] aspect-square relative select-none transition-transform hover:scale-[1.02] cursor-pointer"
           onClick={() =>
             appContext.setMeasurementAndLoad(STATION_MEASUREMENTS_DESC.WINDDIR)
@@ -210,18 +216,40 @@ const WindRose = observer(({ appContext }: Props) => {
               ),
             )}
 
-            {/* Active Wind Direction Arrow / Needle */}
+            {/* Active Wind Flow Arrow (origin ring on FROM rim -> dart pointing TO flow direction) */}
             {dir != null && (
               <g transform={`rotate(${dir} ${center} ${center})`} filter="url(#wind-glow)">
-                {/* Needle path */}
-                <polygon
-                  points={`${center},${center - radius + 4} ${center - 5},${center - 28} ${center + 5},${center - 28}`}
-                  fill={color}
+                {/* Tail shaft & origin ring on FROM side */}
+                <line
+                  x1={center}
+                  y1={center - radius + 11}
+                  x2={center}
+                  y2={center - 24}
+                  stroke="rgba(255,255,255,0.45)"
+                  strokeWidth="2"
+                  strokeLinecap="round"
                 />
-                {/* Opposing counterweight needle */}
+                <circle
+                  cx={center}
+                  cy={center - radius + 8}
+                  r="3.5"
+                  fill="#0e121c"
+                  stroke={color}
+                  strokeWidth="2"
+                />
+                {/* Flow shaft & notched dart pointing toward wind flow direction (TO) */}
+                <line
+                  x1={center}
+                  y1={center + 24}
+                  x2={center}
+                  y2={center + radius - 14}
+                  stroke={color}
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
                 <polygon
-                  points={`${center},${center + 26} ${center - 3},${center + 14} ${center + 3},${center + 14}`}
-                  fill="rgba(255,255,255,0.3)"
+                  points={`${center},${center + radius - 4} ${center - 6.5},${center + radius - 18} ${center},${center + radius - 14.5} ${center + 6.5},${center + radius - 18}`}
+                  fill={color}
                 />
               </g>
             )}
