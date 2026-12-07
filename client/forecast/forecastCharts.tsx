@@ -13,6 +13,7 @@ import {
 import ForecastChartTemp from "./forecastChartTemp";
 import ForecastCtrl from "./forecastCtrl";
 import ForecastStepsList from "./forecastStepList";
+import { i18n } from "../i18n/i18n";
 
 const FORECAST_COLORS: Record<string, string> = {
   gray2: "#8b9dc3",
@@ -459,6 +460,8 @@ type Props = {
 
 const ForecastCharts = observer(
   ({ days, forecast_6h, forecast_1h, forecastCtrl }: Props) => {
+    // Subscribe to i18n language changes so MyRows1 weekday/ordinal formatting updates live.
+    const currentLang = i18n.lang;
     const [hoveredCol, setHoveredColState] = useState<number | null>(null);
     const setHoveredCol = (idx: number | null) => {
       if (typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches) {
@@ -547,7 +550,10 @@ const ForecastCharts = observer(
         </div>
 
         {/* Single continuous horizontal scroll container */}
-        <div className="flex flex-col overflow-x-auto pb-4 forecast-scroll-area">
+        <div
+          key={currentLang}
+          className="flex flex-col overflow-x-auto pb-4 forecast-scroll-area"
+        >
           <div
             className="flex flex-col gap-8"
             style={{ width: cardWidth, minWidth: cardWidth }}

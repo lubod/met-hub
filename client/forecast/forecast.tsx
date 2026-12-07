@@ -5,6 +5,7 @@ import { Container } from "../misc/container";
 import ForecastCharts from "./forecastCharts";
 import ForecastHeader from "./forecastHeader";
 import { AppContext } from "..";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -23,14 +24,14 @@ const Forecast = observer(({ appContext, className }: Props) => (
     />
     <Myhr />
     <div className="flex flex-row justify-center text-xs text-light/50 gap-1.5 pt-1 pb-2">
-      <span>Data & icons source:</span>
+      <span>{t("forecast.creditLabel")}</span>
       <a
         className="text-cyan/80 hover:text-cyan underline font-medium transition-colors"
         href="https://www.met.no/en"
         target="_blank"
         rel="noopener noreferrer"
       >
-        Norwegian Meteorological Institute
+        {t("forecast.creditName")}
       </a>
     </div>
   </Container>

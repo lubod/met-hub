@@ -4,6 +4,7 @@ import { LoadImg } from "../misc/loadImg";
 import Text from "../misc/text";
 import { AppContext } from "..";
 import Time from "../misc/time";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -12,10 +13,10 @@ type Props = {
 const DomHeader = observer(({ appContext }: Props) => (
   <div className="flex flex-col gap-4">
     <div className="flex flex-row justify-between">
-      <Text>CURRENT DATA</Text>
+      <Text>{t("station.currentData")}</Text>
       <button
         type="button"
-        aria-label="Reload"
+        aria-label={t("header.reload")}
         onClick={() => {
           appContext.cCtrl.fetchData();
           appContext.cCtrl.fetchTrendData();
@@ -31,7 +32,7 @@ const DomHeader = observer(({ appContext }: Props) => (
     <div className="flex flex-row">
       <div className="flex flex-col gap-4 basis-1/2">
         <Time
-          label="Data date"
+          label={t("station.dataDate")}
           time={appContext.cCtrl.domData.data.timestamp}
           format="DD MMM YYYY"
           old={appContext.cCtrl.domData.oldData}
@@ -39,7 +40,7 @@ const DomHeader = observer(({ appContext }: Props) => (
       </div>
       <div className="flex flex-col gap-4 basis-1/2">
         <Time
-          label="Data time"
+          label={t("station.dataTime")}
           time={appContext.cCtrl.domData.data.timestamp}
           format="HH:mm:ss"
           old={appContext.cCtrl.domData.oldData}

@@ -4,6 +4,7 @@ import NumberDataWithTrend from "../misc/numberDataWithTrend";
 import Trend from "../misc/trend";
 import { STATION_MEASUREMENTS_DESC } from "../../common/stationModel";
 import { AppContext } from "..";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -32,11 +33,11 @@ const StationIn = observer(({ appContext }: Props) => {
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#6ba3a8] shadow-sm shadow-[#6ba3a8]/50" />
             <span className="text-[0.7rem] font-bold tracking-wider uppercase text-white/70">
-              Indoor Temperature
+              {t("station.indoorTemp")}
             </span>
           </div>
           <span className="text-[0.7rem] font-medium text-white/40 uppercase tracking-wider">
-            Past 1h
+            {t("station.past1h")}
           </span>
         </div>
 
@@ -68,7 +69,7 @@ const StationIn = observer(({ appContext }: Props) => {
               appContext.setMeasurementAndLoad(STATION_MEASUREMENTS_DESC.HUMIDITYIN);
             }}
           >
-            <span className="text-white/45 text-[11px]">Indoor humidity:</span>
+            <span className="text-white/45 text-[11px]">{t("station.indoorHumidity")}</span>
             <span className="font-semibold text-[#7fb8a8]">
               {humVal == null ? "–" : `${humVal.toFixed(0)} %`}
             </span>

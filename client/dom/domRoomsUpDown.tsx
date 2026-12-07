@@ -6,6 +6,7 @@ import { AppContext } from "..";
 import Text from "../misc/text";
 import DomRoomsUp from "./domRoomsUp";
 import DomRoomsDown from "./domRoomsDown";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -45,7 +46,7 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
     <div className="flex flex-col gap-4">
       {/* View Switcher Tabs & Toggle */}
       <div className="flex flex-row items-center justify-between flex-wrap gap-2.5">
-        <Text>HEATED ROOMS</Text>
+        <Text>{t("dom.heatedRooms")}</Text>
 
         <div className="flex items-center gap-2">
           {/* DOWN / UP Interactive Toggle Switch */}
@@ -60,7 +61,7 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
               onClick={() => domData.setUpDown(false)}
             >
               <span>⬇️</span>
-              <span>DOWN</span>
+              <span>{t("dom.down")}</span>
             </button>
 
             <Switch
@@ -71,9 +72,9 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
                   ? "bg-orange/30 border-orange/50"
                   : "bg-cyan/30 border-cyan/50"
               } relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 ease-in-out focus:outline-none`}
-              title="Toggle between Downstairs and Upstairs"
+              title={t("dom.toggleDownUp")}
             >
-              <span className="sr-only">Toggle Down and Up</span>
+              <span className="sr-only">{t("dom.toggleDownUp")}</span>
               <span
                 className={`${
                   domData.upDown
@@ -92,7 +93,7 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
               }`}
               onClick={() => domData.setUpDown(true)}
             >
-              <span>UP</span>
+              <span>{t("dom.up")}</span>
               <span>⬆️</span>
             </button>
           </div>
@@ -102,19 +103,19 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
             type="button"
             className={`segmented-btn !py-1 !px-2.5 text-xs ${mode === "all" ? "active" : ""}`}
             onClick={() => domData.setViewMode("all")}
-            title="Show all 10 rooms"
+            title={t("dom.showAll10")}
           >
-            All (10)
+            {t("dom.all10")}
           </button>
         </div>
       </div>
 
       {/* Column Legends (Desktop) */}
       <div className="hidden md:flex flex-row text-[11px] font-semibold uppercase tracking-wider text-light/40 px-3 py-1 border-b border-white/5">
-        <div className="basis-1/4 text-center">Air (°C)</div>
-        <div className="basis-1/4 text-center">Floor (°C)</div>
-        <div className="basis-1/4 text-center">Target (°C)</div>
-        <div className="basis-1/4 text-center">Active (kW)</div>
+        <div className="basis-1/4 text-center">{t("dom.colAir")}</div>
+        <div className="basis-1/4 text-center">{t("dom.colFloor")}</div>
+        <div className="basis-1/4 text-center">{t("dom.colTarget")}</div>
+        <div className="basis-1/4 text-center">{t("dom.colActive")}</div>
       </div>
 
       {/* Content Rendering */}
@@ -122,7 +123,7 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between px-1 pt-1">
             <span className="text-xs font-bold uppercase tracking-wider text-light/70 flex items-center gap-1.5">
-              <span>⬇️</span> Downstairs
+              <span>⬇️</span> {t("dom.downstairs")}
             </span>
             <span className="text-[11px] text-light/40 font-medium">
               {downM2} m² • {downKw.toFixed(2)} kW
@@ -132,7 +133,7 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
 
           <div className="flex items-center justify-between px-1 pt-3 border-t border-white/5">
             <span className="text-xs font-bold uppercase tracking-wider text-light/70 flex items-center gap-1.5">
-              <span>⬆️</span> Upstairs
+              <span>⬆️</span> {t("dom.upstairs")}
             </span>
             <span className="text-[11px] text-light/40 font-medium">
               {upM2} m² • {upKw.toFixed(2)} kW
@@ -146,7 +147,7 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-bold uppercase tracking-wider text-light/70 flex items-center gap-1.5">
-              <span>⬇️</span> Downstairs (4 rooms)
+              <span>⬇️</span> {t("dom.downstairsRooms")}
             </span>
             <span className="text-[11px] text-light/40 font-medium">
               {downM2} m² • {downKw.toFixed(2)} kW
@@ -160,7 +161,7 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-bold uppercase tracking-wider text-light/70 flex items-center gap-1.5">
-              <span>⬆️</span> Upstairs (6 rooms)
+              <span>⬆️</span> {t("dom.upstairsRooms")}
             </span>
             <span className="text-[11px] text-light/40 font-medium">
               {upM2} m² • {upKw.toFixed(2)} kW

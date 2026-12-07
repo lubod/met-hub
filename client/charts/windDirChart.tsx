@@ -1,4 +1,5 @@
 import React from "react";
+import { observer } from "mobx-react";
 import {
   CartesianGrid,
   ResponsiveContainer,
@@ -10,6 +11,7 @@ import {
 } from "recharts";
 import moment from "../misc/dateFormatter";
 import { IChartsRange } from "./chartsData";
+import { compassAxisLabels, i18n, t } from "../i18n/i18n";
 
 type ChartData = {
   chdata: {}[];
@@ -19,7 +21,9 @@ type ChartData = {
   range: IChartsRange;
 };
 
-function WindDirChart({ chdata, xkey, ykey, color, range }: ChartData) {
+const WindDirChart = observer(({ chdata, xkey, ykey, color, range }: ChartData) => {
+  const axisLabels = compassAxisLabels[i18n.lang] ?? compassAxisLabels.en;
+
   function formatXAxis(tickItem: string) {
     return moment(parseInt(tickItem, 10)).format(range.format);
   }
@@ -36,7 +40,7 @@ function WindDirChart({ chdata, xkey, ykey, color, range }: ChartData) {
           <div className="flex flex-row flex-wrap gap-4 mb-2 text-xs justify-end pr-4">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
-              <span className="text-[rgba(232,230,227,0.65)] font-medium">Wind Direction</span>
+              <span className="text-[rgba(232,230,227,0.65)] font-medium">{t("charts.windDirection")}</span>
             </div>
           </div>
 
@@ -68,7 +72,15 @@ function WindDirChart({ chdata, xkey, ykey, color, range }: ChartData) {
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v) =>
-                  v === 0 || v === 360 ? "N" : v === 90 ? "E" : v === 180 ? "S" : v === 270 ? "W" : `${v}°`
+                  v === 0 || v === 360
+                    ? axisLabels.N
+                    : v === 90
+                    ? axisLabels.E
+                    : v === 180
+                    ? axisLabels.S
+                    : v === 270
+                    ? axisLabels.W
+                    : `${v}°`
                 }
                 width={35}
               />
@@ -95,7 +107,7 @@ function WindDirChart({ chdata, xkey, ykey, color, range }: ChartData) {
       )}
     </div>
   );
-}
+});
 
 export default WindDirChart;
 

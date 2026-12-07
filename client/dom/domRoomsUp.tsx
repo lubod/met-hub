@@ -3,6 +3,7 @@ import { observer } from "mobx-react";
 import { AppContext } from "..";
 import { DOM_ROOM_HEATING_DEFAULTS, DOM_SENSORS_DESC } from "../../common/domModel";
 import Room from "./room";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -15,7 +16,7 @@ const DomRoomsUp = observer(({ appContext }: Props) => {
   return (
     <div className="flex flex-col gap-3">
       <Room
-        room="BED ROOM"
+        room={t("dom.room.bed_room")}
         areaM2={domData.roomAreas.bed_room}
         heatedAreaM2={domData.roomHeatedAreas.bed_room}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.bed_room.heatingType}
@@ -39,7 +40,7 @@ const DomRoomsUp = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="BOYS"
+        room={t("dom.room.boys_room")}
         areaM2={domData.roomAreas.boys_room}
         heatedAreaM2={domData.roomHeatedAreas.boys_room}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.boys_room.heatingType}
@@ -63,7 +64,7 @@ const DomRoomsUp = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="PETRA"
+        room={t("dom.room.petra_room")}
         areaM2={domData.roomAreas.petra_room}
         heatedAreaM2={domData.roomHeatedAreas.petra_room}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.petra_room.heatingType}
@@ -87,7 +88,7 @@ const DomRoomsUp = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="BATHROOM UP"
+        room={t("dom.room.bath_up")}
         areaM2={domData.roomAreas.bath_up}
         heatedAreaM2={domData.roomHeatedAreas.bath_up}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.bath_up.heatingType}
@@ -111,7 +112,7 @@ const DomRoomsUp = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="WARDROBE"
+        room={t("dom.room.wardrobe")}
         areaM2={domData.roomAreas.wardrobe}
         heatedAreaM2={domData.roomHeatedAreas.wardrobe}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.wardrobe.heatingType}
@@ -135,7 +136,7 @@ const DomRoomsUp = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="HALL UP"
+        room={t("dom.room.hall_up")}
         areaM2={domData.roomAreas.hall_up}
         heatedAreaM2={domData.roomHeatedAreas.hall_up}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.hall_up.heatingType}

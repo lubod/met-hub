@@ -1,4 +1,5 @@
 import React from "react";
+import { observer } from "mobx-react";
 import {
   Area,
   AreaChart,
@@ -10,6 +11,7 @@ import {
 } from "recharts";
 import moment from "../misc/dateFormatter";
 import { IChartsRange } from "./chartsData";
+import { t } from "../i18n/i18n";
 
 type ChartData = {
   chdata: {}[];
@@ -21,7 +23,7 @@ type ChartData = {
   range: IChartsRange;
 };
 
-function RainChart({
+const RainChart = observer(({
   chdata,
   xkey,
   ykey,
@@ -29,7 +31,7 @@ function RainChart({
   yDomainMax,
   color,
   range,
-}: ChartData) {
+}: ChartData) => {
   function formatXAxis(tickItem: string) {
     return moment(parseInt(tickItem, 10)).format(range.format);
   }
@@ -44,7 +46,7 @@ function RainChart({
       <div className="flex flex-row flex-wrap gap-4 mb-2 text-xs justify-end pr-4">
         <div className="flex items-center gap-2">
           <span className="w-3 h-3 rounded-sm opacity-80" style={{ backgroundColor: color }} />
-          <span className="text-[rgba(232,230,227,0.65)] font-medium">Rainfall Amount</span>
+          <span className="text-[rgba(232,230,227,0.65)] font-medium">{t("charts.rainfallAmount")}</span>
         </div>
       </div>
 
@@ -111,7 +113,7 @@ function RainChart({
       </ResponsiveContainer>
     </div>
   );
-}
+});
 
 export default RainChart;
 

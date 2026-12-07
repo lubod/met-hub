@@ -4,6 +4,7 @@ import { LoadImg } from "../misc/loadImg";
 import Text from "../misc/text";
 import { AppContext } from "..";
 import ChartsRangeList from "./chartsRangeList";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -12,10 +13,10 @@ type Props = {
 const ChartsHeader = observer(({ appContext }: Props) => (
   <div className="flex flex-col gap-4">
     <div className="flex flex-row justify-between">
-      <Text>HISTORICAL DATA</Text>
+      <Text>{t("charts.historicalData")}</Text>
       <button
         type="button"
-        aria-label="Reload"
+        aria-label={t("header.reload")}
         onClick={() => {
           appContext.chartsCtrl.chartsData.setPage(0);
           appContext.chartsCtrl.reload();
@@ -39,7 +40,7 @@ const ChartsHeader = observer(({ appContext }: Props) => (
           appContext.chartsCtrl.reload();
         }}
       >
-        Prev
+        {t("charts.prev")}
       </button>
       <ChartsRangeList chartsCtrl={appContext.chartsCtrl} />
       <button
@@ -54,7 +55,7 @@ const ChartsHeader = observer(({ appContext }: Props) => (
           appContext.chartsCtrl.reload();
         }}
       >
-        Next
+        {t("charts.next")}
       </button>
     </div>
   </div>

@@ -5,6 +5,7 @@ import { AppContext } from "..";
 import Text from "../misc/text";
 import StationFixedRain from "./stationFixedRain";
 import StationFloatingRain from "./stationFloatingRain";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -16,7 +17,7 @@ const StationRain = observer(({ appContext }: Props) => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-row items-center justify-between">
-        <Text>RAIN (mm)</Text>
+        <Text>{t("station.rainMm")}</Text>
         {appContext.authCtrl.authData.isAuth && (
           <div className="flex items-center p-0.5 rounded-lg bg-black/30 border border-white/[0.06]">
             <button
@@ -26,7 +27,7 @@ const StationRain = observer(({ appContext }: Props) => {
                 appContext.cCtrl.stationData.setFloatingRainData(false);
               }}
             >
-              Fixed
+              {t("station.fixed")}
             </button>
             <button
               type="button"
@@ -36,7 +37,7 @@ const StationRain = observer(({ appContext }: Props) => {
                 appContext.cCtrl.fetchRainData();
               }}
             >
-              Floating
+              {t("station.floating")}
             </button>
           </div>
         )}

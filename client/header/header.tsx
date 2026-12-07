@@ -10,6 +10,7 @@ import HeaderDropdown from "./headerDropdown";
 import HeaderStationsList from "./headerStationsList";
 import HeaderModal from "./headerModal";
 import HeaderData from "./headerData";
+import { i18n, t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -17,11 +18,36 @@ type Props = {
 
 const HeaderCurrentTime = observer(({ headerData }: { headerData: HeaderData }) => (
   <Time
-    label="Current time"
+    label={t("header.currentTime")}
     time={headerData.ctime}
     format="HH:mm:ss"
     old={false}
   />
+));
+
+const LangToggle = observer(() => (
+  <div
+    className="flex items-center p-0.5 rounded-lg bg-black/30 border border-white/[0.06]"
+    role="group"
+    aria-label={t("header.language")}
+  >
+    <button
+      type="button"
+      className={`segmented-btn !py-1 !px-2 text-xs ${i18n.lang === "sk" ? "active" : ""}`}
+      aria-pressed={i18n.lang === "sk"}
+      onClick={() => i18n.setLang("sk")}
+    >
+      SK
+    </button>
+    <button
+      type="button"
+      className={`segmented-btn !py-1 !px-2 text-xs ${i18n.lang === "en" ? "active" : ""}`}
+      aria-pressed={i18n.lang === "en"}
+      onClick={() => i18n.setLang("en")}
+    >
+      EN
+    </button>
+  </div>
 ));
 
 const Header = observer(({ appContext }: Props) => (
@@ -48,9 +74,10 @@ const Header = observer(({ appContext }: Props) => (
 
         {/* Center: Add station & Login / user menu */}
         {appContext.headerCtrl.headerData.isExternalID === false && (
-          <nav className="order-last flex flex-row items-center gap-1 shrink-0 md:order-none md:justify-center">
+          <nav className="order-last flex flex-row items-center gap-2 shrink-0 md:order-none md:justify-center">
             <HeaderModal appContext={appContext} />
             <HeaderDropdown appContext={appContext} />
+            <LangToggle />
           </nav>
         )}
         {appContext.headerCtrl.headerData.isExternalID === true && (
@@ -70,9 +97,10 @@ const Header = observer(({ appContext }: Props) => (
             </div>
           )}
         {appContext.headerCtrl.headerData.isExternalID === true && (
-          <div className="ml-auto shrink-0 md:ml-0 md:justify-self-end">
+          <div className="ml-auto flex items-center gap-2 shrink-0 md:ml-0 md:justify-self-end">
+            <LangToggle />
             <a href="https://www.met-hub.com">
-              <StringData label="Powered by" value="www.met-hub.com" />
+              <StringData label={t("header.poweredBy")} value="www.met-hub.com" />
             </a>
           </div>
         )}

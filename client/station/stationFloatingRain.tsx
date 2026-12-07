@@ -2,6 +2,7 @@ import React from "react";
 import { observer } from "mobx-react";
 import { AppContext } from "..";
 import NumberDataAlone from "../misc/numberDataAlone";
+import { t, TranslationKey } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -18,23 +19,23 @@ function rainSum(raindata: RainIntervalRow[] | null, index: number): number | nu
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-const INTERVALS: Array<{ label: string; index: number }> = [
-  { label: "1 hour", index: 0 },
-  { label: "3 hour", index: 1 },
-  { label: "6 hour", index: 2 },
-  { label: "12 hour", index: 3 },
-  { label: "1 day", index: 4 },
-  { label: "3 days", index: 5 },
-  { label: "1 week", index: 6 },
-  { label: "4 weeks", index: 7 },
+const INTERVALS: Array<{ key: TranslationKey; index: number }> = [
+  { key: "station.interval1h", index: 0 },
+  { key: "station.interval3h", index: 1 },
+  { key: "station.interval6h", index: 2 },
+  { key: "station.interval12h", index: 3 },
+  { key: "station.interval1d", index: 4 },
+  { key: "station.interval3d", index: 5 },
+  { key: "station.interval1w", index: 6 },
+  { key: "station.interval4w", index: 7 },
 ];
 
 const StationFloatingRain = observer(({ appContext }: Props) => (
   <div className="grid grid-cols-2 gap-2.5">
-    {INTERVALS.map(({ label, index }) => (
-      <div key={label}>
+    {INTERVALS.map(({ key, index }) => (
+      <div key={key}>
         <NumberDataAlone
-          label={label}
+          label={t(key)}
           value={rainSum(appContext.cCtrl.stationData.raindata, index)}
           unit=""
           fix={1}

@@ -5,6 +5,7 @@ import { AppContext } from "..";
 import Text from "../misc/text";
 import StationOut from "./stationOut";
 import StationIn from "./stationIn";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -17,7 +18,7 @@ const StationOutIn = observer(({ appContext }: Props) => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-row items-center justify-between">
-        <Text>CONDITIONS</Text>
+        <Text>{t("station.conditions")}</Text>
         {isAuth && (
           <div className="flex items-center p-0.5 rounded-lg bg-black/30 border border-white/[0.06]">
             <button
@@ -27,7 +28,7 @@ const StationOutIn = observer(({ appContext }: Props) => {
                 appContext.cCtrl.stationData.setInData(false);
               }}
             >
-              Outdoor
+              {t("station.outdoor")}
             </button>
             <button
               type="button"
@@ -36,7 +37,7 @@ const StationOutIn = observer(({ appContext }: Props) => {
                 appContext.cCtrl.stationData.setInData(true);
               }}
             >
-              Indoor
+              {t("station.indoor")}
             </button>
           </div>
         )}

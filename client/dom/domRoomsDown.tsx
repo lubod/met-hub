@@ -3,6 +3,7 @@ import { observer } from "mobx-react";
 import { AppContext } from "..";
 import { DOM_ROOM_HEATING_DEFAULTS, DOM_SENSORS_DESC } from "../../common/domModel";
 import Room from "./room";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -15,7 +16,7 @@ const DomRoomsDown = observer(({ appContext }: Props) => {
   return (
     <div className="flex flex-col gap-3">
       <Room
-        room="LIVING ROOM"
+        room={t("dom.room.living_room")}
         areaM2={domData.roomAreas.living_room}
         heatedAreaM2={domData.roomHeatedAreas.living_room}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.living_room.heatingType}
@@ -39,7 +40,7 @@ const DomRoomsDown = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="GUEST ROOM"
+        room={t("dom.room.guest_room")}
         areaM2={domData.roomAreas.guest_room}
         heatedAreaM2={domData.roomHeatedAreas.guest_room}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.guest_room.heatingType}
@@ -63,7 +64,7 @@ const DomRoomsDown = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="ENTRY HALL"
+        room={t("dom.room.entry_hall")}
         areaM2={domData.roomAreas.entry_hall}
         heatedAreaM2={domData.roomHeatedAreas.entry_hall}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.entry_hall.heatingType}
@@ -87,7 +88,7 @@ const DomRoomsDown = observer(({ appContext }: Props) => {
         }
       />
       <Room
-        room="BATHROOM DOWN"
+        room={t("dom.room.bath_down")}
         areaM2={domData.roomAreas.bath_down}
         heatedAreaM2={domData.roomHeatedAreas.bath_down}
         heatingType={DOM_ROOM_HEATING_DEFAULTS.bath_down.heatingType}

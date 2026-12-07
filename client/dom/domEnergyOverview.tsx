@@ -5,6 +5,7 @@ import { AppContext } from "..";
 import { DOM_SENSORS_DESC } from "../../common/domModel";
 import Text from "../misc/text";
 import DomHeatingSettingsModal from "./domHeatingSettingsModal";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -45,15 +46,15 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
       <DomHeatingSettingsModal appContext={appContext} />
 
       <div className="flex flex-row items-center justify-between">
-        <Text>HEATING & ENERGY</Text>
+        <Text>{t("dom.heatingEnergy")}</Text>
         <button
           type="button"
           onClick={() => domData.setSettingsOpen(true)}
           className="text-xs text-light/70 hover:text-white flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors"
-          title="Configure room heating power (kW)"
+          title={t("dom.ratingsTooltip")}
         >
           <span>⚙️</span>
-          <span>Ratings</span>
+          <span>{t("dom.ratings")}</span>
         </button>
       </div>
 
@@ -69,7 +70,7 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
-              Active Load
+              {t("dom.activeLoad")}
             </span>
             {isHeating && !isOld && (
               <span className="w-2 h-2 rounded-full bg-orange shadow-[0_0_8px_#e07856]" />
@@ -86,8 +87,11 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
           </div>
           <span className="text-[10px] text-light/50 truncate">
             {isOld
-              ? "Stale data"
-              : `${activeRoomsCount} of 10 circuits active (${totalCapacityKw.toFixed(2)} kW cap)`}
+              ? t("dom.staleData")
+              : t("dom.circuitsActive", {
+                  active: activeRoomsCount,
+                  cap: totalCapacityKw.toFixed(2),
+                })}
           </span>
         </div>
 
@@ -95,10 +99,14 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
         <div className="p-3 rounded-xl border bg-white/[0.02] border-white/5 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
-              Consumption
+              {t("dom.consumption")}
             </span>
             <span className="text-[10px] text-cyan font-semibold uppercase">
-              {currentInterval === "last24h"
+              {currentInterval === "today"
+                ? t("dom.today")
+                : currentInterval === "yesterday"
+                ? t("dom.yesterday")
+                : currentInterval === "last24h"
                 ? "24h"
                 : currentInterval === "last7d"
                 ? "7d"
@@ -115,8 +123,8 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
           </div>
           <span className="text-[10px] text-light/50 truncate">
             {intervalStats != null
-              ? `Runtime: ${formatRuntime(intervalStats.totalRuntimeMinutes)}`
-              : "Heating runtime"}
+              ? t("dom.runtime", { time: formatRuntime(intervalStats.totalRuntimeMinutes) })
+              : t("dom.heatingRuntime")}
           </span>
         </div>
 
@@ -131,12 +139,12 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
               appContext.setMeasurementAndLoad(DOM_SENSORS_DESC.TARIF);
             }
           }}
-          title="Open tariff history chart"
+          title={t("dom.openTariffChart")}
           className="p-3 rounded-xl border bg-white/[0.02] hover:bg-white/[0.04] border-white/5 flex flex-col justify-between cursor-pointer transition-colors"
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
-              Electricity Rate
+              {t("dom.electricityRate")}
             </span>
             <span>⚡</span>
           </div>
@@ -150,15 +158,15 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
                   : "bg-white/10 text-light/60 border border-white/15"
               }`}
             >
-              {isLowTarif ? "NT (Low)" : isHighTarif ? "VT (High)" : "-"}
+              {isLowTarif ? t("dom.ntLow") : isHighTarif ? t("dom.vtHigh") : "-"}
             </span>
           </div>
           <span className="text-[10px] text-light/50 truncate">
             {isLowTarif
-              ? "Cheaper night rate"
+              ? t("dom.cheaperRate")
               : isHighTarif
-              ? "Standard day rate"
-              : "Waiting for data"}
+              ? t("dom.standardRate")
+              : t("dom.waitingForData")}
           </span>
         </div>
 
@@ -166,7 +174,7 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
         <div className="p-3 rounded-xl border bg-white/[0.02] border-white/5 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
-              Heated Area
+              {t("dom.heatedArea")}
             </span>
             <span>🏠</span>
           </div>
@@ -176,26 +184,44 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
               <span className="text-xs font-normal ml-1 text-light/60">m²</span>
             </span>
             <span className="text-[11px] text-light/45 font-normal">
-              ({totalAreaM2} m² total)
+              {t("dom.totalArea", { area: totalAreaM2 })}
             </span>
           </div>
           <span
             className="text-[10px] text-light/50 truncate"
-            title={`Installed capacity: ${totalCapacityKw.toFixed(2)} kW (${Math.round(totalCapacityKw * 1000)} W) • ${avgHeatedDensity} W/m²\n• Vykurovacie fólie (8 izieb): ${domData.foilsHeatedAreaM2} m² (${domData.foilsCapacityKw.toFixed(2)} kW • ~${Math.round((domData.foilsCapacityKw * 1000) / domData.foilsHeatedAreaM2)} W/m²)\n• Vykurovacie rohože (2 kúpeľne): ${domData.matsHeatedAreaM2} m² (${domData.matsCapacityKw.toFixed(2)} kW • ~${Math.round((domData.matsCapacityKw * 1000) / domData.matsHeatedAreaM2)} W/m²)`}
+            title={t("dom.capacityTooltip", {
+              kw: totalCapacityKw.toFixed(2),
+              watts: Math.round(totalCapacityKw * 1000),
+              density: avgHeatedDensity,
+              foilArea: domData.foilsHeatedAreaM2,
+              foilKw: domData.foilsCapacityKw.toFixed(2),
+              foilDensity: Math.round(
+                (domData.foilsCapacityKw * 1000) / domData.foilsHeatedAreaM2,
+              ),
+              matArea: domData.matsHeatedAreaM2,
+              matKw: domData.matsCapacityKw.toFixed(2),
+              matDensity: Math.round(
+                (domData.matsCapacityKw * 1000) / domData.matsHeatedAreaM2,
+              ),
+            })}
           >
-            {totalCapacityKw.toFixed(2)} kW • {avgHeatedDensity} W/m² ({Math.round(totalCapacityKw * 1000)} W)
+            {t("dom.capacitySummary", {
+              kw: totalCapacityKw.toFixed(2),
+              density: avgHeatedDensity,
+              watts: Math.round(totalCapacityKw * 1000),
+            })}
           </span>
         </div>
       </div>
 
       {/* Consumption Interval Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 px-1">
-        <span className="text-[11px] text-light/50">History:</span>
+        <span className="text-[11px] text-light/50">{t("dom.history")}</span>
         <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-black/30 border border-white/[0.06] text-[11px]">
           {(
             [
-              ["today", "Today"],
-              ["yesterday", "Yesterday"],
+              ["today", t("dom.today")],
+              ["yesterday", t("dom.yesterday")],
               ["last24h", "24h"],
               ["last7d", "7d"],
               ["last30d", "30d"],

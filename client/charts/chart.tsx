@@ -1,4 +1,5 @@
 import React from "react";
+import { observer } from "mobx-react";
 import {
   Area,
   CartesianGrid,
@@ -12,6 +13,7 @@ import {
 } from "recharts";
 import moment from "../misc/dateFormatter";
 import { AppContext } from "..";
+import { t, tSensor } from "../i18n/i18n";
 
 type ChartData = {
   chdata: {}[];
@@ -19,7 +21,7 @@ type ChartData = {
   appContext: AppContext;
 };
 
-function Chart({ chdata, xkey, appContext }: ChartData) {
+const Chart = observer(({ chdata, xkey, appContext }: ChartData) => {
   const {sensor} = appContext.chartsCtrl.chartsData;
   if (!sensor) {
     return null;
@@ -28,6 +30,7 @@ function Chart({ chdata, xkey, appContext }: ChartData) {
   const { yDomainMin, yDomainMax, range, xDomainMin, xDomainMax } =
     appContext.chartsCtrl.chartsData.cdata;
   const { color, unit } = sensor;
+  const sensorLabel = tSensor(sensor.id, sensor.label);
 
   function formatXAxis(tickItem: string) {
     return moment(parseInt(tickItem, 10)).format(range.format);
@@ -43,7 +46,9 @@ function Chart({ chdata, xkey, appContext }: ChartData) {
       <div className="flex flex-row flex-wrap gap-4 mb-2 text-xs justify-end pr-4">
         <div className="flex items-center gap-2">
           <span className="w-3 h-3 rounded-sm opacity-80" style={{ backgroundColor: color }} />
-          <span className="text-[rgba(232,230,227,0.65)] font-medium">{sensor.label} Range</span>
+          <span className="text-[rgba(232,230,227,0.65)] font-medium">
+            {sensorLabel} {t("charts.rangeSuffix")}
+          </span>
         </div>
         {y2key && (
           <div className="flex items-center gap-2">
@@ -51,11 +56,11 @@ function Chart({ chdata, xkey, appContext }: ChartData) {
             <span className="text-[rgba(232,230,227,0.65)] font-medium">
               {sensor.table === "dom"
                 ? y2key.endsWith("_heat")
-                  ? "Heating State"
+                  ? t("charts.heatingState")
                   : y2key.endsWith("_reqall")
-                  ? "Target Setpoint"
+                  ? t("charts.targetSetpoint")
                   : sensor.col2
-                : `Indoor ${sensor.label}`}
+                : `${t("charts.indoorPrefix")} ${sensorLabel}`}
             </span>
           </div>
         )}
@@ -149,7 +154,7 @@ function Chart({ chdata, xkey, appContext }: ChartData) {
       </ResponsiveContainer>
     </div>
   );
-}
+});
 
 export default Chart;
 

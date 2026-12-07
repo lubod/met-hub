@@ -6,8 +6,8 @@ import { AppContext } from ".";
 import Myhr from "./misc/myhr";
 import { Container } from "./misc/container";
 import AuthCtrl from "./auth/authCtrl";
-import Text from "./misc/text";
 import Heading from "./misc/heading";
+import { t } from "./i18n/i18n";
 
 export async function handleGoogleLogin(response: CredentialResponse, authCtrl: AuthCtrl) {
   console.debug("google login", response);
@@ -23,7 +23,9 @@ export async function handleGoogleLogin(response: CredentialResponse, authCtrl: 
     });
     if (!res.ok) {
       const errBody = await res.json().catch(() => null);
-      throw new Error(errBody?.msg || `Login failed (${res.status})`);
+      throw new Error(
+        errBody?.msg || t("about.loginError", { status: res.status }),
+      );
     }
     const data = await res.json();
     authCtrl.setAuth(
@@ -41,8 +43,8 @@ export async function handleGoogleLogin(response: CredentialResponse, authCtrl: 
     console.error("google login failed:", e);
     alert(
       e instanceof Error && e.message
-        ? `Sign-in failed: ${e.message}`
-        : "Sign-in failed. Please try again.",
+        ? t("about.signInFailed", { msg: e.message })
+        : t("about.signInFailedRetry"),
     );
   }
 }
@@ -63,8 +65,7 @@ const About = observer(({ appContext, className }: Props) => {
       <Myhr />
       <div className="flex flex-col gap-4">
         <p className="text-white/70 text-sm leading-relaxed">
-          This is a free site for non-professional meteorological stations based
-          on open-source project{" "}
+          {t("about.description1")}{" "}
           <a
             className="underline text-cyan/80 hover:text-cyan"
             href="https://github.com/lubod/met-hub"
@@ -73,11 +74,11 @@ const About = observer(({ appContext, className }: Props) => {
           </a>
         </p>
         <p className="text-white/70 text-sm leading-relaxed">
-          Currently you can see data from:
+          {t("about.currentlySee")}
           <span className="block mt-1 text-white/50">GoGEN ME 3900 · GARNI 1025 Arcus · Weather Underground / Ecowitt · JSON</span>
         </p>
         <p className="text-white/70 text-sm leading-relaxed">
-          Sign in via the top-right header to manage your stations and view comprehensive historical analytics.
+          {t("about.signInHint")}
         </p>
       </div>
       <Myhr />

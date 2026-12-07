@@ -4,6 +4,7 @@ import { Menu } from "@headlessui/react";
 import { observer } from "mobx-react";
 import { AppContext } from "..";
 import { handleGoogleLogin } from "../about";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -42,7 +43,7 @@ const HeaderDropdown = observer(({ appContext }: Props) => (
               className="flex w-full items-center rounded-lg px-2 py-1.5 text-sm hover:bg-white/10"
               onClick={() => appContext.headerCtrl.headerData.setShowModal(true)}
             >
-              Add new station
+              {t("header.addNewStation")}
             </button>
           </Menu.Item>
           {appContext.authCtrl.authData.isAdmin === true && (
@@ -52,7 +53,7 @@ const HeaderDropdown = observer(({ appContext }: Props) => (
                 className="flex w-full items-center rounded-lg px-2 py-1.5 text-sm hover:bg-white/10"
                 onClick={() => appContext.authCtrl.authData.setLocation("/settings")}
               >
-                Settings
+                {t("header.settings")}
               </button>
             </Menu.Item>
           )}
@@ -62,7 +63,7 @@ const HeaderDropdown = observer(({ appContext }: Props) => (
               className="flex w-full items-center rounded-lg px-2 py-1.5 text-sm hover:bg-white/10"
               onClick={() => appContext.authCtrl.logout()}
             >
-              Logout
+              {t("header.logout")}
             </button>
           </Menu.Item>
         </Menu.Items>

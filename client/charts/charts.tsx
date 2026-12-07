@@ -20,6 +20,7 @@ import ChartsHeader from "./chartsHeader";
 import ChartsStats from "./chartsStats";
 import ChartsMap from "./chartsMap";
 import moment from "../misc/dateFormatter";
+import { t } from "../i18n/i18n";
 
 type ET0RainChartProps = {
   chdata: any[];
@@ -27,7 +28,7 @@ type ET0RainChartProps = {
   range: any;
 };
 
-function ET0RainChart({ chdata, xkey, range }: ET0RainChartProps) {
+const ET0RainChart = observer(({ chdata, xkey, range }: ET0RainChartProps) => {
   function formatXAxis(tickItem: string) {
     return moment(parseInt(tickItem, 10)).format(range.format);
   }
@@ -52,11 +53,11 @@ function ET0RainChart({ chdata, xkey, range }: ET0RainChartProps) {
       <div className="flex flex-row flex-wrap gap-4 mb-2 text-xs justify-end pr-4 select-none">
         <div className="flex items-center gap-2">
           <span className="w-3 h-3 rounded-sm opacity-80" style={{ backgroundColor: "#8dbe9d" }} />
-          <span className="text-[rgba(232,230,227,0.65)] font-medium">Grass ET₀ (Evapotranspiration)</span>
+          <span className="text-[rgba(232,230,227,0.65)] font-medium">{t("charts.grassEt0")}</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-3 h-3 rounded-sm opacity-80" style={{ backgroundColor: "#6ba3a8" }} />
-          <span className="text-[rgba(232,230,227,0.65)] font-medium">Rainfall</span>
+          <span className="text-[rgba(232,230,227,0.65)] font-medium">{t("charts.rainfall")}</span>
         </div>
       </div>
 
@@ -107,14 +108,14 @@ function ET0RainChart({ chdata, xkey, range }: ET0RainChartProps) {
           />
           <Bar
             dataKey="max"
-            name="ET0"
+            name={t("charts.et0Bar")}
             fill="#8dbe9d"
             radius={[4, 4, 0, 0]}
             isAnimationActive={false}
           />
           <Bar
             dataKey="rain"
-            name="Rain"
+            name={t("charts.rainBar")}
             fill="#6ba3a8"
             radius={[4, 4, 0, 0]}
             isAnimationActive={false}
@@ -123,7 +124,7 @@ function ET0RainChart({ chdata, xkey, range }: ET0RainChartProps) {
       </ResponsiveContainer>
     </div>
   );
-}
+});
 
 type ChartsProps = {
   appContext: AppContext;
@@ -151,7 +152,7 @@ const Charts = observer(
           <Container className="lg:col-span-5 xl:col-span-4 h-full flex flex-col justify-stretch">
             <div className="flex flex-col gap-4 w-full h-full">
               <div className="flex flex-row justify-between">
-                <Text>Location</Text>
+                <Text>{t("charts.location")}</Text>
               </div>
               <Myhr />
               <ChartsMap appContext={appContext} />

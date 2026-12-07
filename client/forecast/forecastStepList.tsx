@@ -2,9 +2,16 @@ import React from "react";
 import { observer } from "mobx-react";
 import ForecastCtrl from "./forecastCtrl";
 import { forecastHours } from "./forecastData";
+import { t, TranslationKey } from "../i18n/i18n";
 
 type StepsListProps = {
   forecastCtrl: ForecastCtrl;
+};
+
+const STEP_KEY: Record<number, TranslationKey> = {
+  24: "forecast.step24h",
+  6: "forecast.step6h",
+  1: "forecast.step1h",
 };
 
 const ForecastStepsList = observer(({ forecastCtrl }: StepsListProps) => (
@@ -24,7 +31,7 @@ const ForecastStepsList = observer(({ forecastCtrl }: StepsListProps) => (
               : "text-light/60 hover:text-light hover:bg-white/5 border border-transparent"
           }`}
         >
-          {step.display}
+          {STEP_KEY[step.hours] ? t(STEP_KEY[step.hours]) : step.display}
         </button>
       );
     })}

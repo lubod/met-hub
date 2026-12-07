@@ -12,6 +12,7 @@ import {
 import moment from "../misc/dateFormatter";
 import MY_COLORS from "../../common/colors";
 import { ForecastDay, ForecastRow } from "./forecastData";
+import { t } from "../i18n/i18n";
 
 type Props = {
   data: Array<ForecastDay>;
@@ -104,18 +105,18 @@ const ForecastChart = observer(
             <>
               <span className="text-blue flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue inline-block" />
-                Rain (mm)
+                {t("forecast.rainMm")}
               </span>
               <span className="text-light/30">•</span>
               <span className="text-light/70 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-light/70 inline-block" />
-                Clouds (%)
+                {t("forecast.cloudsPct")}
               </span>
             </>
           ) : (
             <span className="flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-purple inline-block" />
-              Wind Speed (km/h)
+              {t("forecast.windSpeedKmh")}
             </span>
           )}
         </div>
@@ -212,7 +213,7 @@ const ForecastChart = observer(
               tick={{ fill: "#e8e6e3", fontSize: 12 }}
               tickLine={false}
               minTickGap={48}
-              tickFormatter={(t) => moment(new Date(Number(t))).format("HH:mm")}
+              tickFormatter={(ts) => moment(new Date(Number(ts))).format("HH:mm")}
               domain={[firstTimestamp.getTime(), lastTimestamp.getTime()]}
               scale="time"
               type="number"

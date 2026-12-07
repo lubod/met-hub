@@ -6,6 +6,7 @@ import Trend from "../misc/trend";
 import { STATION_MEASUREMENTS_DESC } from "../../common/stationModel";
 import MY_COLORS from "../../common/colors";
 import { AppContext } from "..";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -36,19 +37,19 @@ const StationOut = observer(({ appContext }: Props) => {
   let statusText = "";
   let statusColor = MY_COLORS.gray2;
   if (!ready) {
-    statusText = "Loading";
+    statusText = t("station.statusLoading");
     statusColor = MY_COLORS.gray2;
   } else if (isRainyForecast) {
-    statusText = "Hold today";
+    statusText = t("station.statusHoldToday");
     statusColor = MY_COLORS.gray2;
   } else if (need > 3.0) {
-    statusText = "Water now";
+    statusText = t("station.statusWaterNow");
     statusColor = MY_COLORS.green;
   } else if (need > 0) {
-    statusText = "Light watering";
+    statusText = t("station.statusLightWatering");
     statusColor = MY_COLORS.yellow;
   } else {
-    statusText = "Skip — enough rain";
+    statusText = t("station.statusSkipRain");
     statusColor = MY_COLORS.blue;
   }
 
@@ -74,11 +75,11 @@ const StationOut = observer(({ appContext }: Props) => {
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#e07856] shadow-sm shadow-[#e07856]/50" />
             <span className="text-[0.7rem] font-bold tracking-wider uppercase text-white/70">
-              Outdoor Temperature
+              {t("station.outdoorTemp")}
             </span>
           </div>
           <span className="text-[0.7rem] font-medium text-white/40 uppercase tracking-wider">
-            Past 1h
+            {t("station.past1h")}
           </span>
         </div>
 
@@ -110,7 +111,7 @@ const StationOut = observer(({ appContext }: Props) => {
               appContext.setMeasurementAndLoad(STATION_MEASUREMENTS_DESC.FEELSLIKE);
             }}
           >
-            <span className="text-white/45 text-[11px]">Feels like:</span>
+            <span className="text-white/45 text-[11px]">{t("station.feelsLike")}</span>
             <span className="font-semibold text-[#e07856]">
               {feelsVal == null ? "–" : `${feelsVal.toFixed(1)} °C`}
             </span>
@@ -124,7 +125,7 @@ const StationOut = observer(({ appContext }: Props) => {
               appContext.setMeasurementAndLoad(STATION_MEASUREMENTS_DESC.DEWPOINT);
             }}
           >
-            <span className="text-white/45 text-[11px]">Dew point:</span>
+            <span className="text-white/45 text-[11px]">{t("station.dewPoint")}</span>
             <span className="font-semibold text-[#7fb8a8]">
               {dewVal == null ? "–" : `${dewVal.toFixed(1)} °C`}
             </span>
@@ -189,10 +190,10 @@ const StationOut = observer(({ appContext }: Props) => {
           <div>
             <div className="text-[0.7rem] uppercase text-[rgba(232,230,227,0.5)] font-bold tracking-wider mb-1 flex items-center gap-1.5">
               <span>🌱</span>
-              <span>Grass Watering (ET₀)</span>
+              <span>{t("station.grassWatering")}</span>
             </div>
             <div className="text-base font-bold text-[#e8e6e3] flex items-baseline gap-1 flex-wrap">
-              Today&apos;s need:{" "}
+              {t("station.todaysNeed")}{" "}
               <span className="text-xl text-[#8dbe9d] font-extrabold">
                 {ready ? need.toFixed(1) : "—"}
               </span>{" "}
@@ -203,8 +204,8 @@ const StationOut = observer(({ appContext }: Props) => {
             </div>
             <div className="text-[11px] text-[rgba(232,230,227,0.55)] mt-0.5 font-medium">
               {ready
-                ? `ET₀ ${et0.toFixed(1)} mm − Rain ${rain.toFixed(1)} mm (24h)`
-                : "Computing grass evapotranspiration…"}
+                ? t("station.et0Summary", { et0: et0.toFixed(1), rain: rain.toFixed(1) })
+                : t("station.et0Computing")}
             </div>
           </div>
           <div

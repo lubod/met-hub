@@ -7,6 +7,12 @@ import MY_COLORS from "../../common/colors";
 import { STATION_MEASUREMENTS_DESC } from "../../common/stationModel";
 import NumberDataAlone from "../misc/numberDataAlone";
 import NumberDataWithTrend from "../misc/numberDataWithTrend";
+import {
+  cardinalLabels,
+  compassAxisLabels,
+  i18n,
+  tSensor,
+} from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -14,10 +20,7 @@ type Props = {
 
 function getCardinal(deg: number | null): string {
   if (deg == null) return "–";
-  const cardinals = [
-    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"
-  ];
+  const cardinals = cardinalLabels[i18n.lang] ?? cardinalLabels.en;
   const val = Math.floor((deg / 22.5) + 0.5);
   return cardinals[val % 16];
 }
@@ -98,6 +101,7 @@ const WindRose = observer(({ appContext }: Props) => {
   });
 
   const cardinal = getCardinal(dir);
+  const axisLabels = compassAxisLabels[i18n.lang] ?? compassAxisLabels.en;
 
   return (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -264,7 +268,7 @@ const WindRose = observer(({ appContext }: Props) => {
               textAnchor="middle"
               fill={color}
             >
-              N
+              {axisLabels.N}
             </text>
             <text
               x={center}
@@ -274,7 +278,7 @@ const WindRose = observer(({ appContext }: Props) => {
               textAnchor="middle"
               fill="rgba(255,255,255,0.5)"
             >
-              S
+              {axisLabels.S}
             </text>
             <text
               x={8}
@@ -284,7 +288,7 @@ const WindRose = observer(({ appContext }: Props) => {
               textAnchor="middle"
               fill="rgba(255,255,255,0.5)"
             >
-              W
+              {axisLabels.W}
             </text>
             <text
               x={width - 8}
@@ -294,7 +298,7 @@ const WindRose = observer(({ appContext }: Props) => {
               textAnchor="middle"
               fill="rgba(255,255,255,0.5)"
             >
-              E
+              {axisLabels.E}
             </text>
           </svg>
         </div>
@@ -323,7 +327,10 @@ const WindRose = observer(({ appContext }: Props) => {
           old={old}
         />
         <NumberDataAlone
-          label={STATION_MEASUREMENTS_DESC.MAXDAILYGUST.label}
+          label={tSensor(
+            STATION_MEASUREMENTS_DESC.MAXDAILYGUST.id,
+            STATION_MEASUREMENTS_DESC.MAXDAILYGUST.label,
+          )}
           value={dailyGust}
           unit={STATION_MEASUREMENTS_DESC.MAXDAILYGUST.unit}
           fix={STATION_MEASUREMENTS_DESC.MAXDAILYGUST.fix}

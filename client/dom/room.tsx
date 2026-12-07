@@ -5,6 +5,7 @@ import React from "react";
 import { DOM_SENSORS_DESC } from "../../common/domModel";
 import NumberDataAlone from "../misc/numberDataAlone";
 import NumberDataWithTrend from "../misc/numberDataWithTrend";
+import { t } from "../i18n/i18n";
 
 type RoomProps = {
   air?: number;
@@ -75,14 +76,21 @@ const Room = observer(
                 className="text-[11px] px-2 py-0.5 rounded-md bg-white/[0.06] text-light/70 font-medium"
                 title={
                   heatedAreaM2 != null
-                    ? `Room: ${areaM2} m² • ${heatingType === "mat" ? "Vykurovacia rohož" : "Vykurovacia fólia"}: ${heatedAreaM2} m² (${density} W/m² @ ${Math.round(powerKw * 1000)} W)`
-                    : `Room: ${areaM2} m² (${density} W/m²)`
+                    ? t("dom.roomTooltipMatFoil", {
+                        area: areaM2,
+                        type: heatingType === "mat" ? t("dom.heatingMat") : t("dom.heatingFoil"),
+                        heatedArea: heatedAreaM2,
+                        density,
+                        watts: Math.round(powerKw * 1000),
+                      })
+                    : t("dom.roomTooltipSimple", { area: areaM2, density })
                 }
               >
                 <span>{areaM2} m²</span>
                 {heatedAreaM2 != null && heatedAreaM2 !== areaM2 && (
                   <span className="text-light/45 ml-1 font-normal">
-                    ({heatedAreaM2} m² {heatingType === "mat" ? "rohož" : "fólia"})
+                    ({heatedAreaM2} m²{" "}
+                    {(heatingType === "mat" ? t("dom.mat") : t("dom.foil")).toLowerCase()})
                   </span>
                 )}
               </span>
@@ -90,7 +98,7 @@ const Room = observer(
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            {/* Heating technology: Rohož (kúpeľňa) vs Fólia (ostatné izby) */}
+            {/* Heating technology: Mat (bathroom) vs Foil (other rooms) */}
             {heatingType != null && (
               <span
                 className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
@@ -100,11 +108,17 @@ const Room = observer(
                 }`}
                 title={
                   heatingType === "mat"
-                    ? `Vykurovacia rohož (kúpeľňa): ${effectiveHeatedArea} m² • ${density} W/m²`
-                    : `Vykurovacia fólia: ${effectiveHeatedArea} m² • ${density} W/m²`
+                    ? t("dom.heatingTechMatTooltip", {
+                        heatedArea: effectiveHeatedArea ?? "",
+                        density,
+                      })
+                    : t("dom.heatingTechFoilTooltip", {
+                        heatedArea: effectiveHeatedArea ?? "",
+                        density,
+                      })
                 }
               >
-                {heatingType === "mat" ? "Rohož" : "Fólia"}
+                {heatingType === "mat" ? t("dom.mat") : t("dom.foil")}
               </span>
             )}
 
@@ -112,7 +126,10 @@ const Room = observer(
             {heat ? (
               <div
                 className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange/20 border border-orange/40 text-orange font-bold text-xs shadow-sm shadow-orange/20"
-                title={`Heating active: drawing ${powerKw.toFixed(2)} kW (${Math.round(powerKw * 1000)} W)`}
+                title={t("dom.heatingActiveTooltip", {
+                  kw: powerKw.toFixed(2),
+                  watts: Math.round(powerKw * 1000),
+                })}
               >
                 <span className="text-xs">🔥</span>
                 <span className="tabular-nums">{powerKw.toFixed(2)} kW</span>
@@ -120,7 +137,10 @@ const Room = observer(
             ) : (
               <div
                 className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-light/50 font-medium text-xs"
-                title={`Idle (${powerKw.toFixed(2)} kW / ${Math.round(powerKw * 1000)} W rated capacity)`}
+                title={t("dom.heatingIdleTooltip", {
+                  kw: powerKw.toFixed(2),
+                  watts: Math.round(powerKw * 1000),
+                })}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-white/20" />
                 <span className="tabular-nums">0.00 kW</span>
@@ -131,7 +151,11 @@ const Room = observer(
             {kwh != null && (
               <span
                 className="px-2 py-0.5 rounded-full bg-cyan/10 border border-cyan/25 text-cyan text-[11px] font-semibold tabular-nums"
-                title={`Period consumption: ${kwh.toFixed(2)} kWh (${formatRoomRuntime(runtimeMinutes)} runtime at ${Math.round(powerKw * 1000)} W)`}
+                title={t("dom.kwhTooltip", {
+                  kwh: kwh.toFixed(2),
+                  runtime: formatRoomRuntime(runtimeMinutes),
+                  watts: Math.round(powerKw * 1000),
+                })}
               >
                 ⚡ {kwh.toFixed(2)} kWh
               </span>
@@ -141,9 +165,9 @@ const Room = observer(
             {summer && (
               <span
                 className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-semibold"
-                title="Summer mode (heating season off)"
+                title={t("dom.summerTooltip")}
               >
-                ☀️ Summer
+                ☀️ {t("dom.summer")}
               </span>
             )}
 
@@ -151,9 +175,9 @@ const Room = observer(
             {low && (
               <span
                 className="px-1.5 py-0.5 rounded bg-cyan/15 border border-cyan/30 text-cyan text-[10px] font-semibold"
-                title="Low tariff / Eco setback active"
+                title={t("dom.ecoTooltip")}
               >
-                🌙 Eco
+                🌙 {t("dom.eco")}
               </span>
             )}
           </div>
@@ -163,7 +187,7 @@ const Room = observer(
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 pt-1">
           <div className="flex flex-col">
             <NumberDataWithTrend
-              sensor={{ ...DOM_SENSORS_DESC.ROOM, label: "Air" }}
+              sensor={{ ...DOM_SENSORS_DESC.ROOM, id: "room_air", label: t("dom.air") }}
               value={air ?? null}
               trend={airTrend ?? []}
               onClick={onClickAir}
@@ -172,7 +196,7 @@ const Room = observer(
           </div>
           <div className="flex flex-col">
             <NumberDataWithTrend
-              sensor={{ ...DOM_SENSORS_DESC.ROOM, label: "Floor" }}
+              sensor={{ ...DOM_SENSORS_DESC.ROOM, id: "room_floor", label: t("dom.floor") }}
               value={floor ?? null}
               trend={floorTrend ?? []}
               onClick={onClickFloor}
@@ -181,7 +205,7 @@ const Room = observer(
           </div>
           <div className="flex flex-col">
             <NumberDataAlone
-              label="Req"
+              label={t("dom.req")}
               value={required ?? null}
               unit={DOM_SENSORS_DESC.ROOM.unit}
               fix={DOM_SENSORS_DESC.ROOM.fix}
@@ -190,7 +214,7 @@ const Room = observer(
           </div>
           <div className="flex flex-col">
             <NumberDataAlone
-              label="Power"
+              label={t("dom.power")}
               value={activeKw}
               unit="kW"
               fix={2}

@@ -11,6 +11,7 @@ import {
 import moment from "../misc/dateFormatter";
 import MY_COLORS from "../../common/colors";
 import { ForecastDay, ForecastRow } from "./forecastData";
+import { t } from "../i18n/i18n";
 
 type Props = {
   data: Array<ForecastDay>;
@@ -102,7 +103,7 @@ const ForecastChartTemp = observer(
     return (
       <div className="flex flex-col">
         <div className="text-xs uppercase tracking-wider font-semibold text-center text-light/70 py-3 flex items-center justify-center gap-2">
-          <span>Temperature Curve</span>
+          <span>{t("forecast.tempCurve")}</span>
           <span className="w-1.5 h-1.5 rounded-full bg-orange inline-block" />
         </div>
         <div style={{ width, minWidth: width, maxWidth: width }}>
@@ -167,7 +168,7 @@ const ForecastChartTemp = observer(
               tick={{ fill: "#e8e6e3", fontSize: 12 }}
               tickLine={false}
               minTickGap={48}
-              tickFormatter={(t) => moment(new Date(Number(t))).format("HH:mm")}
+              tickFormatter={(ts) => moment(new Date(Number(ts))).format("HH:mm")}
               domain={[firstTimestamp.getTime(), lastTimestamp.getTime()]}
               scale="time"
               type="number"

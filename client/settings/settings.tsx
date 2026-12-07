@@ -7,6 +7,7 @@ import Heading from "../misc/heading";
 import Myhr from "../misc/myhr";
 import Header from "../header/header";
 import SettingsCtrl from "./settingsCtrl";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -75,11 +76,11 @@ const SectionTitle = ({ text }: { text: string }) => (
   <h2 className="text-base font-medium text-white/90">{text}</h2>
 );
 
-const AdminChip = () => (
+const AdminChip = observer(() => (
   <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-400">
-    admin only
+    {t("settings.adminOnly")}
   </span>
-);
+));
 
 const SettingsView = observer(({ appContext, className }: Props) => {
   const data = settingsCtrl.data;
@@ -93,11 +94,9 @@ const SettingsView = observer(({ appContext, className }: Props) => {
   if (!isAuth) {
     return (
       <Container className={className}>
-        <Heading>Settings</Heading>
+        <Heading>{t("settings.title")}</Heading>
         <Myhr />
-        <p className="text-white/70 text-sm">
-          Sign in to manage MQTT credentials and station settings.
-        </p>
+        <p className="text-white/70 text-sm">{t("settings.signInNotice")}</p>
       </Container>
     );
   }
@@ -105,13 +104,13 @@ const SettingsView = observer(({ appContext, className }: Props) => {
   return (
     <Container className={className}>
       <div className="flex items-center justify-between">
-        <Heading>Settings</Heading>
+        <Heading>{t("settings.title")}</Heading>
         <button
           type="button"
           className="btn-glass px-3 py-1.5 text-sm"
           onClick={() => appContext.authCtrl.authData.setLocation("/")}
         >
-          ← Back
+          {t("settings.back")}
         </button>
       </div>
       {data.error !== "" && (
@@ -120,10 +119,8 @@ const SettingsView = observer(({ appContext, className }: Props) => {
       <Myhr />
 
       {/* MQTT credentials — self-service for every signed-in user */}
-      <SectionTitle text="MQTT credentials" />
-      <p className="text-white/60 text-sm">
-        Connect Home Assistant (or any MQTT client) to your stations.
-      </p>
+      <SectionTitle text={t("settings.mqttTitle")} />
+      <p className="text-white/60 text-sm">{t("settings.mqttSubtitle")}</p>
       {data.creds == null ? (
         <button
           type="button"
@@ -131,25 +128,29 @@ const SettingsView = observer(({ appContext, className }: Props) => {
           disabled={data.saving === "creds"}
           onClick={() => settingsCtrl.generateCredentials()}
         >
-          {data.saving === "creds" ? "Generating…" : "Generate credentials"}
+          {data.saving === "creds"
+            ? t("settings.generating")
+            : t("settings.generateCreds")}
         </button>
       ) : (
         <div className="mt-2 flex flex-col gap-2 rounded-xl border border-white/10 bg-black/30 p-4 text-sm break-all">
           <div>
-            <span className="opacity-60">Broker: </span>
+            <span className="opacity-60">{t("settings.broker")} </span>
             <span className="font-mono">{data.creds.brokerUrl}</span>
           </div>
           <div>
-            <span className="opacity-60">Username: </span>
+            <span className="opacity-60">{t("settings.username")} </span>
             <span className="font-mono">{data.creds.username}</span>
           </div>
           <div>
-            <span className="opacity-60">Password: </span>
+            <span className="opacity-60">{t("settings.password")} </span>
             <span className="font-mono">{data.creds.password}</span>
-            <span className="ml-2 opacity-50">(shown once — store it now)</span>
+            <span className="ml-2 opacity-50">{t("settings.shownOnce")}</span>
           </div>
           <div>
-            <span className="opacity-60">Discovery prefix: </span>
+            <span className="opacity-60">
+              {t("settings.discoveryPrefix")}{" "}
+            </span>
             <span className="font-mono">{data.creds.discoveryPrefix}</span>
           </div>
           <div className="flex gap-2 pt-1">
@@ -158,14 +159,14 @@ const SettingsView = observer(({ appContext, className }: Props) => {
               className="btn-glass px-3 py-1 text-xs"
               onClick={() => settingsCtrl.generateCredentials()}
             >
-              Regenerate
+              {t("settings.regenerate")}
             </button>
             <button
               type="button"
               className="btn-glass px-3 py-1 text-xs"
               onClick={() => settingsCtrl.revokeCredentials()}
             >
-              Revoke
+              {t("settings.revoke")}
             </button>
           </div>
         </div>
@@ -175,14 +176,14 @@ const SettingsView = observer(({ appContext, className }: Props) => {
       {/* Admin sections — visible to everyone, editable by admins only */}
       <>
         {!data.loaded && data.loading && (
-          <div className="text-light/60">Loading…</div>
+          <div className="text-light/60">{t("settings.loading")}</div>
         )}
         {data.loaded && (
           <>
             {/* MQTT */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <SectionTitle text="MQTT broker" />
+                <SectionTitle text={t("settings.mqttBrokerTitle")} />
                 <AdminChip />
               </div>
               {isAdmin && (
@@ -192,36 +193,40 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                   disabled={data.saving === "mqtt"}
                   onClick={() => settingsCtrl.save("mqtt")}
                 >
-                  {data.saving === "mqtt" ? "Saving…" : "Save MQTT"}
+                  {data.saving === "mqtt"
+                    ? t("settings.saving")
+                    : t("settings.saveMqtt")}
                 </button>
               )}
             </div>
             {isAdmin ? (
               <div className="flex flex-col gap-1">
                 <Toggle
-                  label="MQTT broker enabled"
+                  label={t("settings.mqttEnabled")}
                   value={data.mqtt.enabled}
                   onChange={(v) => data.setMqtt({ ...data.mqtt, enabled: v })}
                 />
                 <Toggle
-                  label="Home Assistant auto-discovery"
+                  label={t("settings.haDiscovery")}
                   value={data.mqtt.haDiscovery}
                   onChange={(v) =>
                     data.setMqtt({ ...data.mqtt, haDiscovery: v })
                   }
                 />
                 <TextField
-                  label="Topic base"
+                  label={t("settings.topicBase")}
                   value={data.mqtt.topicBase}
                   onChange={(v) => data.setMqtt({ ...data.mqtt, topicBase: v })}
                 />
                 <div className="text-xs opacity-50">
-                  Connected clients: {data.runtime.mqttClients}
+                  {t("settings.connectedClients", {
+                    count: data.runtime.mqttClients,
+                  })}
                 </div>
               </div>
             ) : (
               <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-light/50">
-                This section is available to administrators only.
+                {t("settings.adminOnlyNotice")}
               </div>
             )}
             <Myhr />
@@ -229,7 +234,7 @@ const SettingsView = observer(({ appContext, className }: Props) => {
             {/* Retention */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <SectionTitle text="Data retention" />
+                <SectionTitle text={t("settings.retentionTitle")} />
                 <AdminChip />
               </div>
               {isAdmin && (
@@ -239,14 +244,16 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                   disabled={data.saving === "retention"}
                   onClick={() => settingsCtrl.save("retention")}
                 >
-                  {data.saving === "retention" ? "Saving…" : "Save retention"}
+                  {data.saving === "retention"
+                    ? t("settings.saving")
+                    : t("settings.saveRetention")}
                 </button>
               )}
             </div>
             {isAdmin ? (
               <div className="flex flex-col gap-1">
                 <Toggle
-                  label="Data retention enabled (deletes old rows)"
+                  label={t("settings.retentionEnabled")}
                   value={data.retention.enabled}
                   onChange={(v) =>
                     data.setRetention({ ...data.retention, enabled: v })
@@ -254,13 +261,13 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                 />
                 {!data.retention.enabled && (
                   <div className="text-xs opacity-50">
-                    Off — nothing is ever deleted.
+                    {t("settings.retentionOff")}
                   </div>
                 )}
                 {data.retention.enabled && (
                   <>
                     <TextField
-                      label="Keep history (days, min 400)"
+                      label={t("settings.retentionDays")}
                       type="number"
                       value={String(data.retention.days)}
                       onChange={(v) =>
@@ -271,7 +278,7 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                       }
                     />
                     <TextField
-                      label="Run at hour (UTC, 0-23)"
+                      label={t("settings.retentionHour")}
                       type="number"
                       value={String(data.retention.hour)}
                       onChange={(v) =>
@@ -284,7 +291,9 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                   </>
                 )}
                 <div className="text-xs opacity-50">
-                  Last run: {data.runtime.retentionLastRun ?? "never"}
+                  {t("settings.lastRun", {
+                    val: data.runtime.retentionLastRun ?? t("settings.never"),
+                  })}
                   {data.report !== "" ? ` — ${data.report}` : ""}
                 </div>
                 <button
@@ -293,12 +302,14 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                   disabled={data.saving === "retention-run"}
                   onClick={() => settingsCtrl.runRetention()}
                 >
-                  {data.saving === "retention-run" ? "Running…" : "Run now"}
+                  {data.saving === "retention-run"
+                    ? t("settings.running")
+                    : t("settings.runNow")}
                 </button>
               </div>
             ) : (
               <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-light/50">
-                This section is available to administrators only.
+                {t("settings.adminOnlyNotice")}
               </div>
             )}
             <Myhr />
@@ -306,7 +317,7 @@ const SettingsView = observer(({ appContext, className }: Props) => {
             {/* Cloud bridge */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <SectionTitle text="Cloud bridge (intercept & relay)" />
+                <SectionTitle text={t("settings.bridgeTitle")} />
                 <AdminChip />
               </div>
               {isAdmin && (
@@ -316,21 +327,23 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                   disabled={data.saving === "bridge"}
                   onClick={() => settingsCtrl.save("bridge")}
                 >
-                  {data.saving === "bridge" ? "Saving…" : "Save bridge"}
+                  {data.saving === "bridge"
+                    ? t("settings.saving")
+                    : t("settings.saveBridge")}
                 </button>
               )}
             </div>
             {isAdmin ? (
               <div className="flex flex-col gap-1">
                 <Toggle
-                  label="Auto-claim unknown stations from intercepted traffic"
+                  label={t("settings.autoClaim")}
                   value={data.bridge.autoClaim}
                   onChange={(v) =>
                     data.setBridge({ ...data.bridge, autoClaim: v })
                   }
                 />
                 <TextField
-                  label="Auto-claim cap per day (per IP)"
+                  label={t("settings.autoClaimCap")}
                   type="number"
                   value={String(data.bridge.autoClaimMaxPerDay)}
                   onChange={(v) =>
@@ -341,21 +354,21 @@ const SettingsView = observer(({ appContext, className }: Props) => {
                   }
                 />
                 <Toggle
-                  label="Relay captured data to upstream clouds"
+                  label={t("settings.forwardUpstream")}
                   value={data.bridge.forwardUpstream}
                   onChange={(v) =>
                     data.setBridge({ ...data.bridge, forwardUpstream: v })
                   }
                 />
                 <TextField
-                  label="Upstream Weather Underground URL"
+                  label={t("settings.upstreamWu")}
                   value={data.bridge.upstreamWuUrl}
                   onChange={(v) =>
                     data.setBridge({ ...data.bridge, upstreamWuUrl: v })
                   }
                 />
                 <TextField
-                  label="Upstream Ecowitt URL"
+                  label={t("settings.upstreamEcowitt")}
                   value={data.bridge.upstreamEcowittUrl}
                   onChange={(v) =>
                     data.setBridge({ ...data.bridge, upstreamEcowittUrl: v })
@@ -364,7 +377,7 @@ const SettingsView = observer(({ appContext, className }: Props) => {
               </div>
             ) : (
               <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-light/50">
-                This section is available to administrators only.
+                {t("settings.adminOnlyNotice")}
               </div>
             )}
           </>

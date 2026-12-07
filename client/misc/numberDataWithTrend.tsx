@@ -5,6 +5,7 @@ import React from "react";
 import NumberData from "./numberData";
 import Trend from "./trend";
 import { ISensor } from "../../common/sensor";
+import { tSensor } from "../i18n/i18n";
 
 type Props = {
   value: number | null;
@@ -30,7 +31,7 @@ const NumberDataWithTrend = observer(
       onClick={onClick}
     >
       <NumberData
-        label={sensor.label}
+        label={tSensor(sensor.id, sensor.label)}
         value={old ? null : value}
         unit={sensor.unit}
         fix={sensor.fix}

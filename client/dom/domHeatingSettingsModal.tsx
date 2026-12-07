@@ -4,6 +4,7 @@ import { observer } from "mobx-react";
 import React, { Fragment, useEffect, useState } from "react";
 import { AppContext } from "..";
 import { DOM_ROOM_HEATING_DEFAULTS } from "../../common/domModel";
+import { i18n, t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -77,7 +78,7 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                   className="text-base font-bold leading-6 text-white flex items-center justify-between"
                 >
                   <span className="flex items-center gap-2">
-                    <span>⚡</span> Electric Heating Power Settings
+                    <span>⚡</span> {t("dom.modalTitle")}
                   </span>
                   <button
                     type="button"
@@ -89,8 +90,7 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                 </Dialog.Title>
 
                 <p className="mt-2 text-xs text-light/60">
-                  Configure installed electric heating cable power (kW) for each room.
-                  Power density and consumption calculations will automatically adjust.
+                  {t("dom.modalDesc")}
                 </p>
 
                 <form onSubmit={handleSave} className="mt-4 flex flex-col gap-3">
@@ -102,6 +102,8 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                     const density =
                       heatedArea > 0 ? Math.round((power * 1000) / heatedArea) : 0;
                     const watts = Math.round(power * 1000);
+                    const techLabel =
+                      info.heatingType === "mat" ? t("dom.mat") : t("dom.foil");
 
                     return (
                       <div
@@ -111,10 +113,16 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                         <div className="flex flex-col">
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-semibold text-white/90">
-                              {info.name}{" "}
-                              <span className="text-light/50 font-normal">
-                                ({info.slovakName})
-                              </span>
+                              {i18n.lang === "sk" ? (
+                                info.slovakName
+                              ) : (
+                                <>
+                                  {info.name}{" "}
+                                  <span className="text-light/50 font-normal">
+                                    ({info.slovakName})
+                                  </span>
+                                </>
+                              )}
                             </span>
                             <span
                               className={`px-1.5 py-0.2 rounded text-[9px] font-semibold uppercase tracking-wider border ${
@@ -123,11 +131,11 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                                   : "bg-blue-500/10 border-blue-500/25 text-blue-300"
                               }`}
                             >
-                              {info.heatingType === "mat" ? "Rohož" : "Fólia"}
+                              {techLabel}
                             </span>
                           </div>
                           <span className="text-[11px] text-light/50">
-                            {roomArea} m² ({heatedArea} m² {info.heatingType === "mat" ? "rohož" : "fólia"}) • {density} W/m² • {watts} W
+                            {roomArea} m² ({heatedArea} m² {techLabel.toLowerCase()}) • {density} W/m² • {watts} W
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -156,15 +164,31 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                   <div className="mt-2 p-3 rounded-xl bg-cyan/10 border border-cyan/20 flex flex-col gap-1.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-light/80 font-medium">
-                        Total Capacity ({totalHeatedM2} m² heat • {avgHeatedDensity} W/m²):
+                        {t("dom.totalCapacity", { area: totalHeatedM2, density: avgHeatedDensity })}
                       </span>
                       <span className="font-bold text-cyan tabular-nums">
                         {totalKw.toFixed(2)} kW ({Math.round(totalKw * 1000)} W)
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between text-[11px] text-light/60 pt-1.5 border-t border-cyan/15 gap-1">
-                      <span>Fólie (8 izieb): {domData.foilsHeatedAreaM2} m² ({domData.foilsCapacityKw.toFixed(2)} kW • ~{Math.round((domData.foilsCapacityKw * 1000) / domData.foilsHeatedAreaM2)} W/m²)</span>
-                      <span>Rohože (2 kúpeľne): {domData.matsHeatedAreaM2} m² ({domData.matsCapacityKw.toFixed(2)} kW • ~{Math.round((domData.matsCapacityKw * 1000) / domData.matsHeatedAreaM2)} W/m²)</span>
+                      <span>
+                        {t("dom.foilsLine", {
+                          area: domData.foilsHeatedAreaM2,
+                          kw: domData.foilsCapacityKw.toFixed(2),
+                          density: Math.round(
+                            (domData.foilsCapacityKw * 1000) / domData.foilsHeatedAreaM2,
+                          ),
+                        })}
+                      </span>
+                      <span>
+                        {t("dom.matsLine", {
+                          area: domData.matsHeatedAreaM2,
+                          kw: domData.matsCapacityKw.toFixed(2),
+                          density: Math.round(
+                            (domData.matsCapacityKw * 1000) / domData.matsHeatedAreaM2,
+                          ),
+                        })}
+                      </span>
                     </div>
                   </div>
 
@@ -174,7 +198,7 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                       onClick={handleReset}
                       className="text-xs text-light/50 hover:text-white underline"
                     >
-                      Reset Defaults
+                      {t("dom.resetDefaults")}
                     </button>
                     <div className="flex items-center gap-2">
                       <button
@@ -182,13 +206,13 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                         onClick={close}
                         className="btn-glass !py-1.5 !px-3 text-xs"
                       >
-                        Cancel
+                        {t("dom.cancel")}
                       </button>
                       <button
                         type="submit"
                         className="btn-glass !bg-orange/20 !border-orange/40 hover:!bg-orange/30 text-white font-semibold !py-1.5 !px-4 text-xs"
                       >
-                        Save
+                        {t("dom.save")}
                       </button>
                     </div>
                   </div>

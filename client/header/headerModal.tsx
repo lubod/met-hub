@@ -7,6 +7,7 @@ import { AppContext } from "..";
 import { AllStationsCfgClient } from "../../common/allStationsCfgClient";
 import { StationType } from "../../common/stationType";
 import Myhr from "../misc/myhr";
+import { t } from "../i18n/i18n";
 
 type Props = {
   appContext: AppContext;
@@ -46,7 +47,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
         type === StationType.Json) &&
       !passkey.trim()
     ) {
-      setError("Passkey is required for Weather Underground, Ecowitt, and JSON stations.");
+      setError(t("modal.passkeyRequired"));
       return;
     }
     setSubmitting(true);
@@ -89,11 +90,11 @@ const HeaderModal = observer(({ appContext }: Props) => {
           <div className="flex flex-row justify-center p-4 text-center">
             <Dialog.Panel className="glass transform rounded-2xl p-6 text-left align-middle shadow-xl transition-all max-w-2xl w-full">
               <Dialog.Title as="div" className="text-lg text-light">
-                Add new station
+                {t("modal.title")}
               </Dialog.Title>
               <div className="flex flex-col gap-4">
                 <div className="flex flex-row gap-4">
-                  <div className="">Step 1:</div>
+                  <div className="">{t("modal.step1")}</div>
                   <div className="text-red">{error}</div>
                 </div>
 
@@ -101,7 +102,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-col md:flex-row gap-4">
                       <div className="flex flex-col basis-1/2">
-                        <label htmlFor="lat">Latitude</label>
+                        <label htmlFor="lat">{t("modal.latitude")}</label>
                         <input
                           type="text"
                           id="lat"
@@ -111,7 +112,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                         />
                       </div>
                       <div className="flex flex-col basis-1/2">
-                        <label htmlFor="lon">Longitude</label>
+                        <label htmlFor="lon">{t("modal.longitude")}</label>
                         <input
                           type="text"
                           id="lon"
@@ -123,7 +124,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                     </div>
                     <div className="flex flex-col md:flex-row gap-4">
                       <div className="flex flex-col basis-1/2">
-                        <label htmlFor="place">Place</label>
+                        <label htmlFor="place">{t("modal.place")}</label>
                         <input
                           type="text"
                           id="place"
@@ -133,27 +134,27 @@ const HeaderModal = observer(({ appContext }: Props) => {
                         />
                       </div>
                       <div className="flex flex-col basis-1/2">
-                        <label htmlFor="type">Type</label>
+                        <label htmlFor="type">{t("modal.type")}</label>
                         <select
                           id="type"
                           name="type"
                           className="glass-select w-full"
                           onChange={(e) => setType(e.target.value as StationType)}
                         >
-                          <option value={StationType.GoGenMe3900}>GoGen Me 3900</option>
-                          <option value={StationType.WU}>Weather Underground</option>
-                          <option value={StationType.Ecowitt}>Ecowitt (Custom Server)</option>
-                          <option value={StationType.Json}>JSON Ingestion</option>
+                          <option value={StationType.GoGenMe3900}>{t("modal.typeGoGen")}</option>
+                          <option value={StationType.WU}>{t("modal.typeWU")}</option>
+                          <option value={StationType.Ecowitt}>{t("modal.typeEcowitt")}</option>
+                          <option value={StationType.Json}>{t("modal.typeJson")}</option>
                         </select>
                       </div>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="passkey">Upload Passkey (Required for Weather Underground / Ecowitt / JSON)</label>
+                      <label htmlFor="passkey">{t("modal.passkeyLabel")}</label>
                       <input
                         type="text"
                         id="passkey"
                         name="passkey"
-                        placeholder="Enter a secure, unique upload passkey"
+                        placeholder={t("modal.passkeyPlaceholder")}
                         className="glass-input w-full"
                         onChange={(e) => setPasskey(e.target.value)}
                       />
@@ -164,7 +165,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                         className="btn-glass"
                         onClick={close}
                       >
-                        Cancel
+                        {t("modal.cancel")}
                       </button>
                       <button
                         type="button"
@@ -172,7 +173,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                         disabled={submitting}
                         onClick={(e) => submit(e)}
                       >
-                        {submitting ? "Submitting…" : "Submit"}
+                        {submitting ? t("modal.submitting") : t("modal.submit")}
                       </button>
                     </div>
                   </div>
@@ -183,39 +184,34 @@ const HeaderModal = observer(({ appContext }: Props) => {
                     <Myhr />
                     <div className="flex flex-col md:flex-row gap-4">
                       <div className="flex flex-col md:basis-1/2 gap-4">
-                        <div className="">Step 2:</div>
-                        <div>New station was created with station_id={id}</div>
+                        <div className="">{t("modal.step2")}</div>
+                        <div>{t("modal.created", { id })}</div>
                         {type === StationType.GoGenMe3900 && (
                           <div>
-                            <div>
-                              Follow these steps to configure data upload from your
-                              station to www.met-hub.com:
-                            </div>
+                            <div>{t("modal.gogenIntro")}</div>
                             <div className="mt-2 text-sm space-y-1">
-                              <li>Open WS View application on your phone/tablet</li>
-                              <li>Choose your device</li>
-                              <li>Go to customized data upload</li>
-                              <li>Customized: Enable</li>
-                              <li>Protocol type same as: Ecowitt</li>
-                              <li>Server IP / Hostname: www.met-hub.com</li>
-                              <li>Path: /setData/{id}</li>
-                              <li>Port: 80</li>
-                              <li>Upload interval: 16 Seconds</li>
-                              <li>Save & Finish</li>
+                              <li>{t("modal.gogenStep1")}</li>
+                              <li>{t("modal.gogenStep2")}</li>
+                              <li>{t("modal.gogenStep3")}</li>
+                              <li>{t("modal.gogenStep4")}</li>
+                              <li>{t("modal.gogenStep5")}</li>
+                              <li>{t("modal.gogenStep6")}</li>
+                              <li>{t("modal.gogenStep7", { id })}</li>
+                              <li>{t("modal.gogenStep8")}</li>
+                              <li>{t("modal.gogenStep9")}</li>
+                              <li>{t("modal.gogenStep10")}</li>
                             </div>
                           </div>
                         )}
 
                         {type === StationType.Ecowitt && (
                           <div>
-                            <div>
-                              Configure customized Ecowitt upload to www.met-hub.com:
-                            </div>
+                            <div>{t("modal.ecowittIntro")}</div>
                             <div className="mt-2 text-sm space-y-1 text-light/90">
                               <li className="pl-2">Protocol: Ecowitt</li>
                               <li className="pl-2">Server: www.met-hub.com</li>
                               <li className="pl-2">Path: /data/report</li>
-                              <li className="pl-2">PASSKEY: {passkey || "(your-passkey)"}</li>
+                              <li className="pl-2">PASSKEY: {passkey || t("modal.yourPasskey")}</li>
                               <li className="pl-2">Port: 80</li>
                             </div>
                           </div>
@@ -223,14 +219,12 @@ const HeaderModal = observer(({ appContext }: Props) => {
 
                         {type === StationType.WU && (
                           <div>
-                            <div>
-                              Configure customized Weather Underground upload to www.met-hub.com:
-                            </div>
+                            <div>{t("modal.wuIntro")}</div>
                             <div className="mt-2 text-sm space-y-1 text-light/90">
                               <li className="pl-2">Protocol: Wunderground</li>
                               <li className="pl-2">Server: www.met-hub.com</li>
                               <li className="pl-2">Path: /weatherstation/updateweatherstation.php</li>
-                              <li className="pl-2">Station ID: {passkey || "(your-passkey)"}</li>
+                              <li className="pl-2">Station ID: {passkey || t("modal.yourPasskey")}</li>
                               <li className="pl-2">Port: 80</li>
                             </div>
                           </div>
@@ -238,13 +232,11 @@ const HeaderModal = observer(({ appContext }: Props) => {
 
                         {type === StationType.Json && (
                           <div>
-                            <div>
-                              Send HTTP POST requests to the ingestion endpoint:
-                            </div>
+                            <div>{t("modal.jsonIntro")}</div>
                             <div className="mt-2 text-sm space-y-2 bg-black/40 p-3 rounded-lg border border-white/10 font-mono break-all">
                               <p className="text-sky-400">POST http://www.met-hub.com/api/ingest/{id}</p>
-                              <p className="text-amber-400">Headers: {"{"} &quot;x-passkey&quot;: &quot;{passkey || "(your-passkey)"}&quot; {"}"}</p>
-                              <p className="text-xs text-light/70 mt-1">Payload format: JSON containing metric values (temp, humidity, windspeed, rainrate, pressurerel, etc.)</p>
+                              <p className="text-amber-400">Headers: {"{"} &quot;x-passkey&quot;: &quot;{passkey || t("modal.yourPasskey")}&quot; {"}"}</p>
+                              <p className="text-xs text-light/70 mt-1">{t("modal.jsonPayload")}</p>
                             </div>
                           </div>
                         )}
@@ -254,7 +246,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                           className="btn-glass mt-4"
                           onClick={close}
                         >
-                          Done
+                          {t("modal.done")}
                         </button>
                       </div>
                       <div className="flex flex-col md:basis-1/2 place-items-center">
