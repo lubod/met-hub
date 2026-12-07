@@ -216,39 +216,11 @@ const WindRose = observer(({ appContext }: Props) => {
               ),
             )}
 
-            {/* Active Wind Flow Arrow (origin ring on FROM rim -> dart pointing TO flow direction) */}
+            {/* Active Wind Direction Arrow: narrow triangle from rim toward center (wind flow direction) */}
             {dir != null && (
               <g transform={`rotate(${dir} ${center} ${center})`} filter="url(#wind-glow)">
-                {/* Tail shaft & origin ring on FROM side */}
-                <line
-                  x1={center}
-                  y1={center - radius + 11}
-                  x2={center}
-                  y2={center - 24}
-                  stroke="rgba(255,255,255,0.45)"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <circle
-                  cx={center}
-                  cy={center - radius + 8}
-                  r="3.5"
-                  fill="#0e121c"
-                  stroke={color}
-                  strokeWidth="2"
-                />
-                {/* Flow shaft & notched dart pointing toward wind flow direction (TO) */}
-                <line
-                  x1={center}
-                  y1={center + 24}
-                  x2={center}
-                  y2={center + radius - 14}
-                  stroke={color}
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                />
                 <polygon
-                  points={`${center},${center + radius - 4} ${center - 6.5},${center + radius - 18} ${center},${center + radius - 14.5} ${center + 6.5},${center + radius - 18}`}
+                  points={`${center - 5},${center - radius + 4} ${center + 5},${center - radius + 4} ${center},${center - 28}`}
                   fill={color}
                 />
               </g>
