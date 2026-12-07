@@ -1,4 +1,4 @@
-const CACHE_NAME = "methub-v3";
+const CACHE_NAME = "methub-v4";
 const ASSETS = [
   "/",
   "/index.js",
@@ -14,7 +14,7 @@ self.addEventListener("install", (e) => {
       .then((cache) => {
         return Promise.allSettled(
           ASSETS.map((asset) => {
-            return cache.add(asset).catch((err) => {
+            return cache.add(new Request(asset, { cache: "reload" })).catch((err) => {
               console.warn(`Failed to precache ${asset}:`, err);
             });
           })
@@ -26,17 +26,19 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    })
+    caches.keys()
+      .then((keys) => {
+        return Promise.all(
+          keys.map((key) => {
+            if (key !== CACHE_NAME) {
+              return caches.delete(key);
+            }
+            return undefined;
+          })
+        );
+      })
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (e) => {
@@ -56,20 +58,28 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Stale-while-revalidate strategy for the app shell and local assets
+  // Network-first strategy with cache fallback so deploys take effect immediately
   e.respondWith(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.match(e.request).then((cachedResponse) => {
-        const fetchPromise = fetch(e.request).then((networkResponse) => {
-          if (networkResponse.status === 200) {
-            cache.put(e.request, networkResponse.clone());
+    fetch(e.request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          const responseClone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(e.request, responseClone);
+          });
+        }
+        return networkResponse;
+      })
+      .catch(() => {
+        return caches.match(e.request).then((cachedResponse) => {
+          if (cachedResponse) {
+            return cachedResponse;
           }
-          return networkResponse;
-        }).catch(() => {
-          // Silent catch for network failure
-        });
-        return cachedResponse || fetchPromise;
-      });
-    })
+          if (e.request.mode === "navigate") {
+            return caches.match("/");
+          }
+          return undefined;
+        }).then((resolved) => resolved || Response.error());
+      })
   );
 });

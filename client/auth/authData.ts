@@ -34,6 +34,7 @@ export default class AuthData {
       location: observable,
       isAdmin: observable,
       email: observable,
+      setLocation: action,
       setAuth: action,
       cancelAuth: action,
     });
@@ -41,6 +42,9 @@ export default class AuthData {
 
   setLocation(location: string) {
     this.location = location;
+    if (typeof window !== "undefined" && window.location.pathname !== location) {
+      window.history.pushState({}, "", location);
+    }
   }
 
   // Session lives in the httpOnly JWT cookie; no tokens are stored client-side.
@@ -59,7 +63,9 @@ export default class AuthData {
     this.id = id;
     this.createdAt = createdAt;
     this.isAuth = true;
-    this.location = "/";
+    if (this.location !== "/settings") {
+      this.location = "/";
+    }
     this.isAdmin = isAdmin;
     this.email = email;
   }
@@ -72,6 +78,9 @@ export default class AuthData {
     this.createdAt = null;
     this.isAuth = false;
     this.location = "/";
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.history.replaceState({}, "", "/");
+    }
     this.isAdmin = null;
     this.email = null;
   }

@@ -3,7 +3,7 @@ import request from "supertest";
 
 // ── Imports after mocks ───────────────────────────────────────────────────────
 
-import app from "../../server/app";
+import app, { setStaticCacheHeaders } from "../../server/app";
 
 // ── Hoisted mocks ─────────────────────────────────────────────────────────────
 
@@ -82,4 +82,24 @@ describe("GET /health", () => {
     expect(res1.status).toBe(200);
     expect(res2.status).toBe(200);
   });
+});
+
+describe("setStaticCacheHeaders", () => {
+  it.each(["index.html", "sw.js", "index.js", "index.css", "tailwind.css"])(
+    "sets Cache-Control: no-cache for %s",
+    (fileName) => {
+      const setHeader = vi.fn();
+      setStaticCacheHeaders({ setHeader } as any, `/app/html/${fileName}`);
+      expect(setHeader).toHaveBeenCalledWith("Cache-Control", "no-cache");
+    },
+  );
+
+  it.each(["icon-192.png", "station-setup.jpg"])(
+    "does not set Cache-Control: no-cache for %s",
+    (fileName) => {
+      const setHeader = vi.fn();
+      setStaticCacheHeaders({ setHeader } as any, `/app/html/${fileName}`);
+      expect(setHeader).not.toHaveBeenCalled();
+    },
+  );
 });

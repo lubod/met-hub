@@ -57,7 +57,21 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-app.use(express.static(publicDirectoryPath));
+const NO_CACHE_STATIC_FILES = new Set([
+  "index.html",
+  "sw.js",
+  "index.js",
+  "index.css",
+  "tailwind.css",
+]);
+
+export function setStaticCacheHeaders(res: Response, filePath: string): void {
+  if (NO_CACHE_STATIC_FILES.has(path.basename(filePath))) {
+    res.setHeader("Cache-Control", "no-cache");
+  }
+}
+
+app.use(express.static(publicDirectoryPath, { setHeaders: setStaticCacheHeaders }));
 app.use(express.urlencoded({ extended: true, limit: "32kb" }));
 app.use(cookieParser());
 app.use(express.json({ limit: "32kb" }));
@@ -75,9 +89,13 @@ app.use("/api/ingest", ingestLimiter);
 
 app.use(limiter);
 
-app.get("/", (req: Request, res: Response) => {
+const sendIndexHtml = (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-cache");
   res.sendFile(path.join(__dirname, "html/index.html"));
-});
+};
+
+app.get("/", sendIndexHtml);
+app.get("/settings", sendIndexHtml);
 
 app.use(router);
 
