@@ -80,10 +80,12 @@ async function checkAuth(
   throw new AppError(401, "Auth issue");
 }
 
+type AccessLevel = "view" | "history" | "owner";
+
 async function checkAccess(
   user: IUser | null,
   stationID: string,
-  ownerOnly: boolean = true,
+  level: AccessLevel = "owner",
 ): Promise<void> {
   if (stationID !== "dom" && allStationsCfg.getStationByID(stationID) == null) {
     throw new AppError(400, "Invalid params");
@@ -97,19 +99,20 @@ async function checkAccess(
     if (mys != null && mys.has(stationID)) {
       return;
     }
-    if (!ownerOnly) {
+    if (level !== "owner") {
       if (allStationsCfg.hasEmailAccess?.(stationID, user.email)) {
         return;
       }
       if (
         stationID === "dom" &&
+        user.email &&
         user.email.toLowerCase() === DOM_ACCESS_EMAIL.toLowerCase()
       ) {
         return;
       }
     }
   }
-  if (!ownerOnly) {
+  if (level === "view") {
     const publicStations = allStationsCfg.getPublicStations();
     if (publicStations != null && publicStations.has(stationID)) {
       return;
@@ -154,13 +157,13 @@ const requireAdmin: RequestHandler = catchAsync(async (req, _res, next) => {
 
 const accessMiddleware = (
   getStationID: (req: Request) => string | undefined,
-  ownerOnly: boolean = false,
+  level: AccessLevel = "view",
 ): RequestHandler => catchAsync(async (req, res, next) => {
     const stationID = getStationID(req);
     if (!stationID) {
       throw new AppError(400, "Invalid params");
     }
-    await checkAccess(req.user ?? null, stationID, ownerOnly);
+    await checkAccess(req.user ?? null, stationID, level);
     next();
   });
 
@@ -545,6 +548,13 @@ router.get(
       const station = allStationsCfg.getStationByID(sid);
       if (station == null) continue;
       const isOwner = user != null && user.id === station.owner;
+      const isShared =
+        user != null &&
+        (Boolean(allStationsCfg.hasEmailAccess?.(station.id, user.email)) ||
+          (station.id === "dom" &&
+            Boolean(user.email) &&
+            user.email.toLowerCase() === DOM_ACCESS_EMAIL));
+      const canViewHistory = Boolean(isAdmin || isOwner || isShared);
       const item: Partial<IStation> = {
         id: station.id,
         lat: station.lat,
@@ -552,6 +562,7 @@ router.get(
         place: station.place,
         type: station.type,
         public: station.public,
+        canViewHistory,
       };
       if (isOwner || isAdmin) {
         item.owner = station.owner;
@@ -573,6 +584,7 @@ router.get(
         passkey: "",
         public: false,
         owner: user.id,
+        canViewHistory: true,
       });
     }
 
@@ -585,7 +597,7 @@ router.get(
 router.get(
   "/api/loadData",
   authMiddleware,
-  accessMiddleware((req) => req.query.stationID as string),
+  accessMiddleware((req) => req.query.stationID as string, "history"),
   catchAsync(async (req, res) => {
     if (
       req.query.stationID != null &&
@@ -626,7 +638,7 @@ router.get(
 router.get(
   "/api/loadRainData/station/:stationID",
   authMiddleware,
-  accessMiddleware((req) => req.params.stationID),
+  accessMiddleware((req) => req.params.stationID, "history"),
   catchAsync(async (req, res) => {
     const { stationID } = req.params;
     if (stationID === "dom") {
@@ -1109,7 +1121,7 @@ router.get(
 router.patch(
   "/api/stations/:stationID",
   requireAuthMiddleware,
-  accessMiddleware((req) => req.params.stationID, true),
+  accessMiddleware((req) => req.params.stationID, "owner"),
   catchAsync(async (req, res) => {
     const { stationID } = req.params;
     const body = req.body ?? {};
@@ -1163,7 +1175,7 @@ router.patch(
 router.delete(
   "/api/stations/:stationID",
   requireAuthMiddleware,
-  accessMiddleware((req) => req.params.stationID, true),
+  accessMiddleware((req) => req.params.stationID, "owner"),
   catchAsync(async (req, res) => {
     const { stationID } = req.params;
     if (stationID === "dom") {
@@ -1180,7 +1192,7 @@ router.delete(
 router.post(
   "/api/stations/:stationID/access",
   requireAuthMiddleware,
-  accessMiddleware((req) => req.params.stationID, true),
+  accessMiddleware((req) => req.params.stationID, "owner"),
   catchAsync(async (req, res) => {
     const { stationID } = req.params;
     const email = String(req.body?.email ?? "")
@@ -1205,7 +1217,7 @@ router.post(
 router.delete(
   "/api/stations/:stationID/access",
   requireAuthMiddleware,
-  accessMiddleware((req) => req.params.stationID, true),
+  accessMiddleware((req) => req.params.stationID, "owner"),
   catchAsync(async (req, res) => {
     const { stationID } = req.params;
     const email = String(req.body?.email ?? req.query?.email ?? "")

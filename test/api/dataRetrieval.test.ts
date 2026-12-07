@@ -4,9 +4,11 @@ import {
   TEST_STATION_ID,
   TEST_PUBLIC_STATION_ID,
   TEST_USER_ID,
+  TEST_ADMIN_ID,
   makeTestStation,
   makePublicStation,
   userPayload,
+  adminPayload,
 } from "./_mocks";
 import { IStationData } from "../../common/stationModel";
 
@@ -35,7 +37,9 @@ const redisMock = vi.hoisted(() => ({
 
 const mockVerifyToken = vi.hoisted(() => vi.fn(() => null as any));
 const mockGetStationByID = vi.hoisted(() => vi.fn(() => undefined as any));
-const mockGetStationsByUser = vi.hoisted(() => vi.fn(() => undefined as Set<string> | undefined));
+const mockGetStationsByUser = vi.hoisted(() =>
+  vi.fn((_uid: string) => undefined as Set<string> | undefined),
+);
 const mockGetPublicStations = vi.hoisted(() => vi.fn(() => new Set<string>()));
 const mockHasEmailAccess = vi.hoisted(() => vi.fn((_sid: string, _email: string) => false));
 const configStoreMock = vi.hoisted(() => ({
@@ -48,6 +52,7 @@ const configStoreMock = vi.hoisted(() => ({
   deleteMqttCred: vi.fn(async () => undefined),
 }));
 const mockLoadData = vi.hoisted(() => vi.fn().mockResolvedValue([]));
+const mockLoadRainData = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 const mockLoadDailyET0 = vi.hoisted(() => vi.fn().mockResolvedValue({ et0: 3.4 }));
 const mockLoadHeatingData = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
@@ -82,7 +87,7 @@ vi.mock("../../server/state", async (importOriginal) => {
 
 vi.mock("../../server/db", () => ({
   loadData: mockLoadData,
-  loadRainData: vi.fn().mockResolvedValue([]),
+  loadRainData: mockLoadRainData,
   loadHeatingData: mockLoadHeatingData,
   loadDailyET0: mockLoadDailyET0,
   create: vi.fn(),
@@ -226,6 +231,17 @@ describe("GET /api/getLastData/station/:stationID", () => {
 
     expect(res.status).toBe(403);
   });
+  it("returns 200 and trend data for a public station without auth (iframe support)", async () => {
+    const station = makePublicStation();
+    mockGetStationByID.mockReturnValue(station);
+    mockGetPublicStations.mockReturnValue(new Set([TEST_PUBLIC_STATION_ID]));
+    redisMock.zRangeByScore.mockResolvedValue([]);
+
+    const res = await request(app).get(
+      `/api/getTrendData/station/${TEST_PUBLIC_STATION_ID}`,
+    );
+    expect(res.status).toBe(200);
+  });
 });
 
 // ── Tests: loadData ───────────────────────────────────────────────────────────
@@ -233,45 +249,188 @@ describe("GET /api/getLastData/station/:stationID", () => {
 describe("GET /api/loadData", () => {
   beforeEach(() => {
     mockVerifyToken.mockReturnValue(null);
-    redisMock.hGet.mockResolvedValue(null);
+    configStoreMock.getUserById.mockResolvedValue(null);
+    configStoreMock.getAdminId.mockResolvedValue(null);
+    mockGetStationByID.mockReturnValue(makePublicStation());
     mockGetPublicStations.mockReturnValue(new Set([TEST_STATION_ID]));
+    mockGetStationsByUser.mockReturnValue(undefined);
+    mockHasEmailAccess.mockReturnValue(false);
     mockLoadData.mockResolvedValue([]);
   });
+
+  function asOwner() {
+    mockVerifyToken.mockReturnValue(userPayload());
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, email: "owner@example.com", given_name: "Owner", family_name: "User", isAdmin: false }
+        : null,
+    );
+    mockGetStationsByUser.mockImplementation((uid: string) =>
+      uid === TEST_USER_ID ? new Set([TEST_STATION_ID]) : undefined,
+    );
+  }
 
   it("returns 400 when required query params are missing", async () => {
     const res = await request(app).get("/api/loadData");
     expect(res.status).toBe(400);
   });
 
-  it("returns 400 when start date is invalid", async () => {
+  it("returns 403 for a public station when unauthenticated", async () => {
     const res = await request(app).get(
-      `/api/loadData?stationID=${TEST_STATION_ID}&start=not-a-date&end=2024-06-15&measurement=temp`,
+      `/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-01&end=2024-06-15&measurement=temp`,
     );
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 403 for a public station when authenticated as a non-owner without shared access", async () => {
+    mockVerifyToken.mockReturnValue(userPayload("other-user-id"));
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === "other-user-id"
+        ? { id, email: "other@example.com", given_name: "Other", family_name: "User", isAdmin: false }
+        : null,
+    );
+
+    const res = await request(app)
+      .get(`/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-01&end=2024-06-15&measurement=temp`)
+      .set("Cookie", "jwt=other-token");
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 400 when start date is invalid", async () => {
+    asOwner();
+    const res = await request(app)
+      .get(`/api/loadData?stationID=${TEST_STATION_ID}&start=not-a-date&end=2024-06-15&measurement=temp`)
+      .set("Cookie", "jwt=valid-token");
     expect(res.status).toBe(400);
   });
 
   it("returns 400 when start >= end", async () => {
-    const res = await request(app).get(
-      `/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-15&end=2024-06-01&measurement=temp`,
-    );
+    asOwner();
+    const res = await request(app)
+      .get(`/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-15&end=2024-06-01&measurement=temp`)
+      .set("Cookie", "jwt=valid-token");
     expect(res.status).toBe(400);
   });
 
   it("returns 400 when date range exceeds 366 days", async () => {
-    const res = await request(app).get(
-      `/api/loadData?stationID=${TEST_STATION_ID}&start=2023-01-01&end=2024-06-01&measurement=temp`,
-    );
+    asOwner();
+    const res = await request(app)
+      .get(`/api/loadData?stationID=${TEST_STATION_ID}&start=2023-01-01&end=2024-06-01&measurement=temp`)
+      .set("Cookie", "jwt=valid-token");
     expect(res.status).toBe(400);
   });
 
-  it("returns 200 with data for a valid public-station request", async () => {
+  it("returns 200 with data for station owner", async () => {
+    asOwner();
     mockLoadData.mockResolvedValue([{ timestamp: new Date("2024-06-15T12:00:00Z"), temp: 22.5 }]);
 
-    const res = await request(app).get(
-      `/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-01&end=2024-06-15&measurement=temp`,
-    );
+    const res = await request(app)
+      .get(`/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-01&end=2024-06-15&measurement=temp`)
+      .set("Cookie", "jwt=valid-token");
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
+  });
+
+  it("returns 200 with data for shared email ACL on a public or private station", async () => {
+    mockGetPublicStations.mockReturnValue(new Set());
+    mockGetStationByID.mockReturnValue(makeTestStation({ public: false }));
+    mockVerifyToken.mockReturnValue(userPayload("friend-id"));
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === "friend-id"
+        ? { id, email: "friend@example.com", given_name: "Friend", family_name: "User", isAdmin: false }
+        : null,
+    );
+    mockHasEmailAccess.mockImplementation(
+      (sid: string, email: string) => sid === TEST_STATION_ID && email === "friend@example.com",
+    );
+    mockLoadData.mockResolvedValue([{ timestamp: new Date("2024-06-15T12:00:00Z"), temp: 22.5 }]);
+
+    const res = await request(app)
+      .get(`/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-01&end=2024-06-15&measurement=temp`)
+      .set("Cookie", "jwt=friend-token");
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 with data for admin", async () => {
+    mockVerifyToken.mockReturnValue(adminPayload());
+    configStoreMock.getAdminId.mockResolvedValue(TEST_ADMIN_ID);
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_ADMIN_ID
+        ? { id, email: "admin@example.com", given_name: "Admin", family_name: "User", isAdmin: true }
+        : null,
+    );
+    mockLoadData.mockResolvedValue([]);
+
+    const res = await request(app)
+      .get(`/api/loadData?stationID=${TEST_STATION_ID}&start=2024-06-01&end=2024-06-15&measurement=temp`)
+      .set("Cookie", "jwt=admin-token");
+    expect(res.status).toBe(200);
+  });
+});
+
+// ── Tests: loadRainData ───────────────────────────────────────────────────────
+
+describe("GET /api/loadRainData/station/:stationID", () => {
+  beforeEach(() => {
+    mockVerifyToken.mockReturnValue(null);
+    configStoreMock.getUserById.mockResolvedValue(null);
+    configStoreMock.getAdminId.mockResolvedValue(null);
+    mockGetStationByID.mockReturnValue(makePublicStation());
+    mockGetPublicStations.mockReturnValue(new Set([TEST_PUBLIC_STATION_ID]));
+    mockGetStationsByUser.mockReturnValue(undefined);
+    mockHasEmailAccess.mockReturnValue(false);
+    mockLoadRainData.mockReset().mockResolvedValue([{ interval: "1h", sum: 0.4 }]);
+  });
+
+  it("returns 403 for a public station when unauthenticated or non-owner", async () => {
+    const anonRes = await request(app).get(
+      `/api/loadRainData/station/${TEST_PUBLIC_STATION_ID}`,
+    );
+    expect(anonRes.status).toBe(403);
+
+    mockVerifyToken.mockReturnValue(userPayload("other-id"));
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === "other-id"
+        ? { id, email: "other@example.com", given_name: "Other", family_name: "User", isAdmin: false }
+        : null,
+    );
+    const otherRes = await request(app)
+      .get(`/api/loadRainData/station/${TEST_PUBLIC_STATION_ID}`)
+      .set("Cookie", "jwt=other-token");
+    expect(otherRes.status).toBe(403);
+  });
+
+  it("returns 200 for station owner and shared email ACL", async () => {
+    mockVerifyToken.mockReturnValue(userPayload());
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, email: "owner@example.com", given_name: "Owner", family_name: "User", isAdmin: false }
+        : null,
+    );
+    mockGetStationsByUser.mockImplementation((uid: string) =>
+      uid === TEST_USER_ID ? new Set([TEST_PUBLIC_STATION_ID]) : undefined,
+    );
+    const ownerRes = await request(app)
+      .get(`/api/loadRainData/station/${TEST_PUBLIC_STATION_ID}`)
+      .set("Cookie", "jwt=owner-token");
+    expect(ownerRes.status).toBe(200);
+    expect(ownerRes.body).toEqual([{ interval: "1h", sum: 0.4 }]);
+
+    mockVerifyToken.mockReturnValue(userPayload("friend-id"));
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === "friend-id"
+        ? { id, email: "friend@example.com", given_name: "Friend", family_name: "User", isAdmin: false }
+        : null,
+    );
+    mockGetStationsByUser.mockReturnValue(undefined);
+    mockHasEmailAccess.mockImplementation(
+      (sid: string, email: string) =>
+        sid === TEST_PUBLIC_STATION_ID && email === "friend@example.com",
+    );
+    const sharedRes = await request(app)
+      .get(`/api/loadRainData/station/${TEST_PUBLIC_STATION_ID}`)
+      .set("Cookie", "jwt=friend-token");
+    expect(sharedRes.status).toBe(200);
   });
 });
 

@@ -51,19 +51,11 @@ class ChartsCtrl {
       console.debug("no station -> no load");
       return;
     }
-    const hasDomAccess =
-      this.chartsData.station.id === "dom" &&
-      this.authData.isAuth &&
-      this.authData.id === this.chartsData.station.owner;
-
     if (
-      !this.chartsData.station.public &&
-      !hasDomAccess &&
-      (!this.authData.isAuth ||
-        (this.authData.id !== this.chartsData.station.owner &&
-          !this.authData.isAdmin))
+      !this.authData.isAuth ||
+      this.chartsData.station.canViewHistory !== true
     ) {
-      console.debug("no auth -> no load");
+      console.debug("no history access -> no load");
       return;
     }
     if (m == null || stationID == null) {

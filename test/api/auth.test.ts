@@ -194,6 +194,7 @@ describe("GET /api/getAllStationsCfg", () => {
     vi.mocked(allStationsCfg.getStationByID).mockReturnValue(undefined);
     vi.mocked(allStationsCfg.getStationsByUser).mockReturnValue(undefined);
     vi.mocked(allStationsCfg.getStationsSharedWithEmail).mockReturnValue(undefined);
+    vi.mocked(allStationsCfg.hasEmailAccess).mockReturnValue(false);
   });
 
   it("returns empty array when no public stations and not authenticated", async () => {
@@ -202,7 +203,7 @@ describe("GET /api/getAllStationsCfg", () => {
     expect(res.body).toEqual([]);
   });
 
-  it("does not return owner for public stations when not authenticated", async () => {
+  it("does not return owner and sets canViewHistory=false for public stations when not authenticated", async () => {
     vi.mocked(allStationsCfg.getPublicStations).mockReturnValue(new Set(["station1"]));
     vi.mocked(allStationsCfg.getStationByID).mockReturnValue({
       id: "station1",
@@ -217,10 +218,11 @@ describe("GET /api/getAllStationsCfg", () => {
     const res = await request(app).get("/api/getAllStationsCfg");
     expect(res.status).toBe(200);
     expect(res.body[0].owner).toBeUndefined();
+    expect(res.body[0].canViewHistory).toBe(false);
     expect(res.body[0].id).toBe("station1");
   });
 
-  it("does not return owner for public stations when authenticated as a non-owner", async () => {
+  it("does not return owner and sets canViewHistory=false for public stations when authenticated as a non-owner", async () => {
     mockVerifyToken.mockReturnValue(userPayload()); // user ID is TEST_USER_ID
     configStoreMock.getUserById.mockResolvedValue({
       id: TEST_USER_ID,
@@ -247,9 +249,10 @@ describe("GET /api/getAllStationsCfg", () => {
 
     expect(res.status).toBe(200);
     expect(res.body[0].owner).toBeUndefined();
+    expect(res.body[0].canViewHistory).toBe(false);
   });
 
-  it("returns owner for public stations when authenticated as the owner", async () => {
+  it("returns owner and canViewHistory=true for public stations when authenticated as the owner", async () => {
     mockVerifyToken.mockReturnValue(userPayload()); // user ID is TEST_USER_ID
     configStoreMock.getUserById.mockResolvedValue({
       id: TEST_USER_ID,
@@ -276,6 +279,7 @@ describe("GET /api/getAllStationsCfg", () => {
 
     expect(res.status).toBe(200);
     expect(res.body[0].owner).toBe(TEST_USER_ID);
+    expect(res.body[0].canViewHistory).toBe(true);
   });
 
   it("returns owner for public stations and includes private stations when authenticated as admin", async () => {
@@ -342,12 +346,13 @@ describe("GET /api/getAllStationsCfg", () => {
     expect(res.status).toBe(200);
     expect(res.body.map((s: any) => s.id)).toEqual(["station1", "priv1", "dom"]);
     expect(res.body[0].owner).toBe("some-owner-id");
+    expect(res.body.every((s: any) => s.canViewHistory === true)).toBe(true);
     // dom appears once with its configured place, not duplicated
     expect(res.body.filter((s: any) => s.id === "dom")).toHaveLength(1);
     expect(res.body[2].place).toBe("Marianka - dom");
   });
 
-  it("includes private stations shared via email in /api/getAllStationsCfg", async () => {
+  it("includes private stations shared via email in /api/getAllStationsCfg with canViewHistory=true", async () => {
     mockVerifyToken.mockReturnValue(userPayload());
     configStoreMock.getUserById.mockResolvedValue({
       id: TEST_USER_ID,
@@ -358,6 +363,10 @@ describe("GET /api/getAllStationsCfg", () => {
     });
     vi.mocked(allStationsCfg.getStationsSharedWithEmail).mockImplementation((email: string) =>
       email === "guest@example.com" ? new Set(["shared-priv"]) : undefined,
+    );
+    vi.mocked(allStationsCfg.hasEmailAccess).mockImplementation(
+      (sid: string, email: string) =>
+        sid === "shared-priv" && email === "guest@example.com",
     );
     vi.mocked(allStationsCfg.getStationByID).mockImplementation((id: string) =>
       id === "shared-priv"
@@ -380,6 +389,39 @@ describe("GET /api/getAllStationsCfg", () => {
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(1);
     expect(res.body[0].id).toBe("shared-priv");
+    expect(res.body[0].owner).toBeUndefined();
+    expect(res.body[0].canViewHistory).toBe(true);
+  });
+
+  it("sets canViewHistory=true on public station when user has shared email ACL", async () => {
+    mockVerifyToken.mockReturnValue(userPayload());
+    configStoreMock.getUserById.mockResolvedValue({
+      id: TEST_USER_ID,
+      email: "guest@example.com",
+      given_name: "Guest",
+      family_name: "User",
+      isAdmin: false,
+    });
+    vi.mocked(allStationsCfg.getPublicStations).mockReturnValue(new Set(["station1"]));
+    vi.mocked(allStationsCfg.hasEmailAccess).mockImplementation(
+      (sid: string, email: string) => sid === "station1" && email === "guest@example.com",
+    );
+    vi.mocked(allStationsCfg.getStationByID).mockReturnValue({
+      id: "station1",
+      lat: 50.08,
+      lon: 14.43,
+      place: "Test Station",
+      type: "GoGen Me 3900",
+      public: true,
+      owner: "other-owner",
+    } as any);
+
+    const res = await request(app)
+      .get("/api/getAllStationsCfg")
+      .set("Cookie", "jwt=valid-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].canViewHistory).toBe(true);
     expect(res.body[0].owner).toBeUndefined();
   });
 });

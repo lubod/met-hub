@@ -100,15 +100,19 @@ export class AppContext {
       return;
     }
     localStorage.setItem("lastStationID", station.id);
-    if (station.id === "dom") {
-      this.chartsCtrl.chartsData.setAllSensors(DOM_SENSORS);
-      this.chartsCtrl.chartsData.setSensor(DOM_SENSORS_DESC.LIVING_ROOM_AIR);
-    } else {
-      // todo
-      this.chartsCtrl.chartsData.setAllSensors(STATION_DB_SENSORS);
-      this.chartsCtrl.chartsData.setSensor(
-        STATION_MEASUREMENTS_DESC.TEMPERATURE,
-      );
+    const allowHistory =
+      !this.headerCtrl.headerData.isExternalID &&
+      station.canViewHistory === true;
+    if (allowHistory) {
+      if (station.id === "dom") {
+        this.chartsCtrl.chartsData.setAllSensors(DOM_SENSORS);
+        this.chartsCtrl.chartsData.setSensor(DOM_SENSORS_DESC.LIVING_ROOM_AIR);
+      } else {
+        this.chartsCtrl.chartsData.setAllSensors(STATION_DB_SENSORS);
+        this.chartsCtrl.chartsData.setSensor(
+          STATION_MEASUREMENTS_DESC.TEMPERATURE,
+        );
+      }
     }
 
     this.headerCtrl.setStation(station);
@@ -116,7 +120,7 @@ export class AppContext {
     this.cCtrl.setStation(station);
     this.cCtrl.fetchData();
     this.cCtrl.fetchTrendData();
-    this.chartsCtrl.setStation(station);
+    this.chartsCtrl.setStation(allowHistory ? station : null);
   }
 
   async fetchCfg() {
@@ -129,13 +133,15 @@ export class AppContext {
     console.debug("External station ID", id);
     const externalStation = AllStationsCfgClient.getStationByID(id);
     if (externalStation != null && externalStation.public) {
-      this.setStation(externalStation);
       this.headerCtrl.headerData.setIsExternalID(true);
+      this.setStation(externalStation);
     } else if (cfg != null && cfg.length > 0) {
+      this.headerCtrl.headerData.setIsExternalID(false);
       const lastId = localStorage.getItem("lastStationID");
       const lastStation = cfg.find((s) => s.id === lastId) ?? cfg[0];
       this.setStation(lastStation);
     } else {
+      this.headerCtrl.headerData.setIsExternalID(false);
       this.setStation(null);
     }
   }

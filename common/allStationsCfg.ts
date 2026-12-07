@@ -26,6 +26,7 @@ export interface IStation {
   measurement: IMeasurement;
   public: boolean;
   owner: string;
+  canViewHistory?: boolean;
 }
 
 export class AllStationsCfg {
