@@ -1142,6 +1142,9 @@ router.patch(
       if (typeof body.public !== "boolean") {
         throw new AppError(400, "public must be boolean");
       }
+      if (stationID === "dom" && body.public === true) {
+        throw new AppError(400, "Cannot make dom station public");
+      }
       patch.public = body.public;
     }
     if (body.lat !== undefined) {

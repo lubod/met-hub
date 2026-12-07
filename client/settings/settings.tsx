@@ -78,7 +78,7 @@ const SectionTitle = ({ text }: { text: string }) => (
 );
 
 const AdminChip = observer(() => (
-  <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-400">
+  <span className="rounded border border-yellow/40 bg-yellow/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-yellow">
     {t("settings.adminOnly")}
   </span>
 ));
@@ -120,8 +120,8 @@ const StationCard = observer(
             <span
               className={`rounded px-2 py-0.5 text-xs font-medium ${
                 station.public
-                  ? "border border-emerald-400/40 bg-emerald-500/10 text-emerald-300"
-                  : "border border-amber-400/40 bg-amber-500/10 text-amber-300"
+                  ? "border border-green/40 bg-green/10 text-green"
+                  : "border border-yellow/40 bg-yellow/10 text-yellow"
               }`}
             >
               {station.public
@@ -143,7 +143,7 @@ const StationCard = observer(
                 <>
                   <button
                     type="button"
-                    className="rounded border border-red-400/50 bg-red-500/20 px-2.5 py-1 text-xs text-red-200 hover:bg-red-500/30"
+                    className="rounded border border-red/50 bg-red/20 px-2.5 py-1 text-xs text-red hover:bg-red/30"
                     disabled={busy}
                     onClick={async () => {
                       const ok = await settingsCtrl.deleteStation(station.id);
@@ -167,7 +167,7 @@ const StationCard = observer(
               ) : (
                 <button
                   type="button"
-                  className="btn-glass px-2.5 py-1 text-xs text-white/70 hover:text-red-300"
+                  className="btn-glass px-2.5 py-1 text-xs text-white/70 hover:text-red"
                   disabled={busy}
                   onClick={() => setConfirmDelete(true)}
                 >
@@ -209,27 +209,33 @@ const StationCard = observer(
           </button>
         </form>
 
-        <Toggle
-          label={t("settings.publicToggle")}
-          value={station.public}
-          onChange={async (v) => {
-            if (busy) return;
-            const ok = await settingsCtrl.updateStation(station.id, {
-              public: v,
-            });
-            if (ok) appContext.fetchCfg();
-          }}
-        />
+        {station.id === "dom" ? (
+          <div className="text-xs text-white/50">
+            {t("settings.domAlwaysPrivate")}
+          </div>
+        ) : (
+          <Toggle
+            label={t("settings.publicToggle")}
+            value={station.public}
+            onChange={async (v) => {
+              if (busy) return;
+              const ok = await settingsCtrl.updateStation(station.id, {
+                public: v,
+              });
+              if (ok) appContext.fetchCfg();
+            }}
+          />
+        )}
 
         <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
           <span className="text-xs font-medium text-white/70">
             {t("settings.sharedAccess")}
           </span>
-          {station.public && (
-            <span className="text-xs text-white/50">
-              {t("settings.sharedAccessPublicHint")}
-            </span>
-          )}
+          <span className="text-xs text-white/50">
+            {station.public
+              ? t("settings.sharedAccessPublicHint")
+              : t("settings.sharedAccessPrivateHint")}
+          </span>
           <div className="flex flex-wrap gap-1.5">
             {station.sharedWith.length === 0 ? (
               <span className="text-xs text-white/45">
@@ -245,7 +251,7 @@ const StationCard = observer(
                   <button
                     type="button"
                     aria-label={t("settings.revokeEmailAria", { email: em })}
-                    className="text-white/55 hover:text-red-300"
+                    className="text-white/55 hover:text-red"
                     disabled={accessBusy}
                     onClick={() => settingsCtrl.revokeAccess(station.id, em)}
                   >
@@ -298,9 +304,11 @@ const SettingsView = observer(({ appContext, className }: Props) => {
     }
   }, [isAuth]);
 
+  const containerClassName = `max-w-4xl mx-auto ${className ?? ""}`.trim();
+
   if (!isAuth) {
     return (
-      <Container className={className}>
+      <Container className={containerClassName}>
         <Heading>{t("settings.title")}</Heading>
         <Myhr />
         <p className="text-white/70 text-sm">{t("settings.signInNotice")}</p>
@@ -309,7 +317,7 @@ const SettingsView = observer(({ appContext, className }: Props) => {
   }
 
   return (
-    <Container className={className}>
+    <Container className={containerClassName}>
       <div className="flex items-center justify-between">
         <Heading>{t("settings.title")}</Heading>
         <button

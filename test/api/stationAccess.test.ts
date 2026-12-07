@@ -312,6 +312,16 @@ describe("Station & Access Management API", () => {
         .send({ lat: 95 });
       expect(badLatRes.status).toBe(400);
     });
+
+    it("forbids making dom station public (400) even as admin", async () => {
+      mockVerifyToken.mockReturnValue(adminPayload());
+      const res = await request(app)
+        .patch("/api/stations/dom")
+        .set("Cookie", "jwt=admin-token")
+        .send({ public: true });
+
+      expect(res.status).toBe(400);
+    });
   });
 
   describe("POST & DELETE /api/stations/:stationID/access", () => {
