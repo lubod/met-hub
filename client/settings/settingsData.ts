@@ -32,6 +32,19 @@ export interface MqttCredentials {
   discoveryPrefix: string;
 }
 
+export interface ManagedStation {
+  id: string;
+  place: string;
+  type: string;
+  lat: number;
+  lon: number;
+  public: boolean;
+  owner: string;
+  ownerEmail: string;
+  sharedWith: string[];
+  canDelete: boolean;
+}
+
 class SettingsData {
   loading = false;
 
@@ -59,6 +72,12 @@ class SettingsData {
 
   creds: MqttCredentials | null = null;
 
+  stations: ManagedStation[] = [];
+
+  stationsLoading = false;
+
+  stationError = "";
+
   constructor() {
     makeObservable(this, {
       loading: observable,
@@ -71,6 +90,9 @@ class SettingsData {
       runtime: observable,
       report: observable,
       creds: observable,
+      stations: observable,
+      stationsLoading: observable,
+      stationError: observable,
       load: action,
       setMqtt: action,
       setRetention: action,
@@ -79,6 +101,11 @@ class SettingsData {
       clearCreds: action,
       setError: action,
       setSaving: action,
+      setStations: action,
+      setStationsLoading: action,
+      setStationError: action,
+      updateManagedStation: action,
+      removeManagedStation: action,
     });
   }
 
@@ -136,6 +163,28 @@ class SettingsData {
 
   setSaving(section: string | null): void {
     this.saving = section;
+  }
+
+  setStations(stations: ManagedStation[]): void {
+    this.stations = stations;
+  }
+
+  setStationsLoading(loading: boolean): void {
+    this.stationsLoading = loading;
+  }
+
+  setStationError(message: string): void {
+    this.stationError = message;
+  }
+
+  updateManagedStation(updated: ManagedStation): void {
+    this.stations = this.stations.map((s) =>
+      s.id === updated.id ? updated : s,
+    );
+  }
+
+  removeManagedStation(id: string): void {
+    this.stations = this.stations.filter((s) => s.id !== id);
   }
 }
 

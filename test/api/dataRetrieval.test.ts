@@ -37,6 +37,16 @@ const mockVerifyToken = vi.hoisted(() => vi.fn(() => null as any));
 const mockGetStationByID = vi.hoisted(() => vi.fn(() => undefined as any));
 const mockGetStationsByUser = vi.hoisted(() => vi.fn(() => undefined as Set<string> | undefined));
 const mockGetPublicStations = vi.hoisted(() => vi.fn(() => new Set<string>()));
+const mockHasEmailAccess = vi.hoisted(() => vi.fn((_sid: string, _email: string) => false));
+const configStoreMock = vi.hoisted(() => ({
+  getUserById: vi.fn(async (_id: string): Promise<any> => null),
+  getAdminId: vi.fn(async (): Promise<string | null> => null),
+  upsertUser: vi.fn(async (u: any) => ({ ...u, isAdmin: false })),
+  getAllUsersMap: vi.fn(async () => new Map()),
+  getMqttCredHash: vi.fn(async () => null),
+  setMqttCred: vi.fn(async () => undefined),
+  deleteMqttCred: vi.fn(async () => undefined),
+}));
 const mockLoadData = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 const mockLoadDailyET0 = vi.hoisted(() => vi.fn().mockResolvedValue({ et0: 3.4 }));
 const mockLoadHeatingData = vi.hoisted(() =>
@@ -53,6 +63,7 @@ vi.mock("../../server/utils", () => ({
 }));
 
 vi.mock("../../server/redisClient", () => ({ default: redisMock }));
+vi.mock("../../server/configStore", () => configStoreMock);
 
 vi.mock("../../server/state", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../../server/state")>();
@@ -63,6 +74,7 @@ vi.mock("../../server/state", async (importOriginal) => {
       getStationByPasskey: vi.fn(() => undefined),
       getStationsByUser: mockGetStationsByUser,
       getPublicStations: mockGetPublicStations,
+      hasEmailAccess: mockHasEmailAccess,
       addStation: vi.fn(),
     },
   };
@@ -117,9 +129,11 @@ function sampleStationData(): IStationData {
 describe("GET /api/getLastData/station/:stationID", () => {
   beforeEach(() => {
     mockVerifyToken.mockReturnValue(null);
-    redisMock.hGet.mockResolvedValue(null);
+    configStoreMock.getUserById.mockResolvedValue(null);
+    configStoreMock.getAdminId.mockResolvedValue(null);
     mockGetStationsByUser.mockReturnValue(undefined);
     mockGetPublicStations.mockReturnValue(new Set());
+    mockHasEmailAccess.mockReturnValue(false);
   });
 
   it("returns 400 when station ID does not exist", async () => {
@@ -161,9 +175,9 @@ describe("GET /api/getLastData/station/:stationID", () => {
     mockGetStationByID.mockReturnValue(makeTestStation({ public: false }));
     mockGetStationsByUser.mockReturnValue(new Set([TEST_STATION_ID]));
     mockVerifyToken.mockReturnValue(userPayload());
-    redisMock.hGet.mockImplementation(async (_: string, key: string) =>
-      key === TEST_USER_ID
-        ? JSON.stringify({ given_name: "Jan", family_name: "Novak" })
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, email: "jan@example.com", given_name: "Jan", family_name: "Novak", isAdmin: false }
         : null,
     );
     redisMock.get.mockResolvedValue(JSON.stringify(sampleStationData()));
@@ -175,13 +189,34 @@ describe("GET /api/getLastData/station/:stationID", () => {
     expect(res.status).toBe(200);
   });
 
+  it("returns 200 for a private station when user has shared email ACL access", async () => {
+    mockGetStationByID.mockReturnValue(makeTestStation({ public: false }));
+    mockGetStationsByUser.mockReturnValue(new Set());
+    mockHasEmailAccess.mockImplementation(
+      (sid: string, email: string) => sid === TEST_STATION_ID && email === "friend@example.com",
+    );
+    mockVerifyToken.mockReturnValue(userPayload("friend-id"));
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === "friend-id"
+        ? { id, email: "friend@example.com", given_name: "Friend", family_name: "User", isAdmin: false }
+        : null,
+    );
+    redisMock.get.mockResolvedValue(JSON.stringify(sampleStationData()));
+
+    const res = await request(app)
+      .get(`/api/getLastData/station/${TEST_STATION_ID}`)
+      .set("Cookie", "jwt=friend-token");
+
+    expect(res.status).toBe(200);
+  });
+
   it("returns 403 for a private station when a different user's JWT is used", async () => {
     mockGetStationByID.mockReturnValue(makeTestStation({ public: false }));
     mockGetStationsByUser.mockReturnValue(new Set()); // other user has no stations
     mockVerifyToken.mockReturnValue(userPayload("other-user-id"));
-    redisMock.hGet.mockImplementation(async (_: string, key: string) =>
-      key === "other-user-id"
-        ? JSON.stringify({ given_name: "Other", family_name: "User" })
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === "other-user-id"
+        ? { id, email: "other@example.com", given_name: "Other", family_name: "User", isAdmin: false }
         : null,
     );
 

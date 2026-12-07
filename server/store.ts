@@ -2,7 +2,6 @@ import { createClient, commandOptions } from "redis";
 import {
   AllStationsCfg,
   IStation,
-  ALL_STATIONS_CFG,
   STATIONS_CFG_CHANGED,
 } from "../common/allStationsCfg";
 import { StationType } from "../common/stationType";
@@ -10,6 +9,7 @@ import { dom } from "./dom";
 import { store, ensureDomTableColumns } from "./db";
 import { runRetention, setRetentionTables } from "./retention";
 import { initSettings, getSettings } from "./settings";
+import { initConfigStore } from "./configStore";
 import redisClient from "./redisClient";
 
 const client = createClient({
@@ -155,37 +155,23 @@ setInterval(() => {
   }, 10 * 60 * 1000).unref();
 
 
-// Hot-reload a single station entry after an addStation in the web process;
-// without this, aggregated minutes for new stations hit the unknown-ID branch
-// and are dropped until restart.
-async function reloadStation(id: string) {
-  try {
-    const raw = await redisClient.hGet(ALL_STATIONS_CFG, id);
-    if (raw == null) return;
-    const parsed = JSON.parse(raw) as Omit<IStation, "measurement">;
-    const measurement = allStationsCfg.getMeas(parsed);
-    allStationsCfg.set({ ...parsed, measurement });
-    console.info("store: reloaded station config", id);
-  } catch (err) {
-    console.error(`store: failed to reload station config ${id}:`, err);
-  }
-}
-
+// Hot-reload station/access changes notified by the web process without restart.
 async function startConfigWatcher() {
   // Pub/sub requires a dedicated connection; the main stream client cannot
   // enter subscriber mode while doing xRead.
   const sub = client.duplicate();
   sub.on?.("error", (err) => console.error("store: Redis pub/sub error:", err));
   await sub.connect();
-  await sub.subscribe(STATIONS_CFG_CHANGED, (id) => {
-    reloadStation(id).catch((err) => {
-      console.error("store: reload failed:", err);
+  await sub.subscribe(STATIONS_CFG_CHANGED, (msg) => {
+    allStationsCfg.reloadFromNotification(msg).catch((err) => {
+      console.error("store: reload failed:", msg, err);
     });
   });
 }
 
 redisClient
   .connect()
+  .then(() => initConfigStore())
   .then(() => allStationsCfg.readCfg())
   .then(async () => {
     // Settings (retention window) are an enhancement: boot must survive a
@@ -211,17 +197,19 @@ redisClient
       );
     }
     const stations = allStationsCfg.getStations();
-    stations.set(dom.getStationID(), {
-      id: dom.getStationID(),
-      lat: 0,
-      lon: 0,
-      type: StationType.Dom,
-      place: "Dom",
-      passkey: "",
-      measurement: dom,
-      public: false,
-      owner: "",
-    });
+    if (!stations.has(dom.getStationID())) {
+      stations.set(dom.getStationID(), {
+        id: dom.getStationID(),
+        lat: 0,
+        lon: 0,
+        type: StationType.Dom,
+        place: "Dom",
+        passkey: "",
+        measurement: dom,
+        public: false,
+        owner: "",
+      });
+    }
     return main(stations);
   })
   .catch((err) => {

@@ -42,6 +42,16 @@ const mockGetStationsByUser = vi.hoisted(() =>
 );
 const mockVerifyToken = vi.hoisted(() => vi.fn((): unknown => null));
 
+const configStoreMock = vi.hoisted(() => ({
+  getUserById: vi.fn(async (_id: string): Promise<any> => null),
+  getAdminId: vi.fn(async (): Promise<string | null> => null),
+  upsertUser: vi.fn(async (u: any) => ({ ...u, isAdmin: false })),
+  getAllUsersMap: vi.fn(async () => new Map()),
+  getMqttCredHash: vi.fn(async () => null),
+  setMqttCred: vi.fn(async () => undefined),
+  deleteMqttCred: vi.fn(async () => undefined),
+}));
+
 // ── Module mocks ─────────────────────────────────────────────────────────────
 
 vi.mock("../../server/utils", () => ({
@@ -50,6 +60,7 @@ vi.mock("../../server/utils", () => ({
 }));
 
 vi.mock("../../server/redisClient", () => ({ default: redisMock }));
+vi.mock("../../server/configStore", () => configStoreMock);
 
 vi.mock("../../server/state", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../../server/state")>();
@@ -90,9 +101,9 @@ function validBody(overrides: Record<string, unknown> = {}) {
 describe("POST /api/addStation", () => {
   beforeEach(() => {
     mockVerifyToken.mockReturnValue(userPayload());
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) =>
-      key === TEST_USER_ID
-        ? JSON.stringify({ given_name: "T", family_name: "U", email: "e" })
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, given_name: "T", family_name: "U", email: "e@example.com", isAdmin: false }
         : null,
     );
     mockGetStationByPasskey.mockReturnValue(undefined);
@@ -124,6 +135,13 @@ describe("POST /api/addStation", () => {
     expect(arg.owner).toBe(TEST_USER_ID);
     expect(arg.passkey).toBe("a-valid-long-passkey");
     expect(arg.public).toBe(true);
+  });
+
+  it("allows creating a private station when public=false", async () => {
+    const res = await post(validBody({ public: false }));
+    expect(res.status).toBe(200);
+    expect(mockAddStation).toHaveBeenCalledTimes(1);
+    expect(mockAddStation.mock.calls[0][0].public).toBe(false);
   });
 
   it("rejects passkeys shorter than 12 characters", async () => {

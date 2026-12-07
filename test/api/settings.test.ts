@@ -49,6 +49,15 @@ const mockRunRetention = vi.hoisted(() =>
   }),
 );
 const mockVerifyToken = vi.hoisted(() => vi.fn((): unknown => null));
+const configStoreMock = vi.hoisted(() => ({
+  getUserById: vi.fn(async (_id: string): Promise<any> => null),
+  getAdminId: vi.fn(async (): Promise<string | null> => null),
+  upsertUser: vi.fn(async (u: any) => ({ ...u, isAdmin: false })),
+  getAllUsersMap: vi.fn(async () => new Map()),
+  getMqttCredHash: vi.fn(async () => null),
+  setMqttCred: vi.fn(async () => undefined),
+  deleteMqttCred: vi.fn(async () => undefined),
+}));
 const mockGetStationByPasskey = vi.hoisted(() =>
   vi.fn((pk: string): IStation | undefined =>
     pk === "abc123456789"
@@ -75,6 +84,7 @@ vi.mock("../../server/utils", () => ({
 }));
 
 vi.mock("../../server/redisClient", () => ({ default: redisMock }));
+vi.mock("../../server/configStore", () => configStoreMock);
 
 const settingsState = vi.hoisted(() => ({
   current: {
@@ -136,26 +146,28 @@ vi.mock("../../server/forecast", () => ({
 
 function authed() {
   mockVerifyToken.mockReturnValue(adminPayload());
-  redisMock.hGet.mockImplementation(async (_hash: string, key: string) => {
-    // "admin" holds the raw admin id; the id key holds the user record
-    if (key === "admin") return TEST_ADMIN_ID;
-    if (key === TEST_ADMIN_ID) return JSON.stringify({ email: "admin@met-hub.com" });
-    return null;
-  });
+  configStoreMock.getAdminId.mockResolvedValue(TEST_ADMIN_ID);
+  configStoreMock.getUserById.mockImplementation(async (id: string) =>
+    id === TEST_ADMIN_ID
+      ? { id, email: "admin@met-hub.com", given_name: "Admin", family_name: "User", isAdmin: true }
+      : null,
+  );
 }
 
 describe("Settings API (admin-only)", () => {
   beforeEach(() => {
     mockVerifyToken.mockReset();
     mockVerifyToken.mockReturnValue(null);
+    configStoreMock.getUserById.mockResolvedValue(null);
+    configStoreMock.getAdminId.mockResolvedValue(null);
     redisMock.publish.mockClear();
   });
 
   it("returns 403 for non-admin users", async () => {
     mockVerifyToken.mockReturnValue(userPayload());
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) =>
-      key === TEST_USER_ID
-        ? JSON.stringify({ email: "user@met-hub.com" })
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, email: "user@met-hub.com", given_name: "User", family_name: "Test", isAdmin: false }
         : null,
     );
 
@@ -207,13 +219,13 @@ describe("Settings API (admin-only)", () => {
 describe("POST /api/mqtt/credentials (self-service)", () => {
   beforeEach(() => {
     mockVerifyToken.mockReturnValue(userPayload());
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) =>
-      key === TEST_USER_ID
-        ? JSON.stringify({ email: "user@met-hub.com" })
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, email: "user@met-hub.com", given_name: "User", family_name: "Test", isAdmin: false }
         : null,
     );
-    redisMock.hSet.mockClear();
-    redisMock.hDel.mockClear();
+    configStoreMock.setMqttCred.mockClear();
+    configStoreMock.deleteMqttCred.mockClear();
   });
 
   it("issues a username/token pair for the calling user", async () => {
@@ -225,6 +237,11 @@ describe("POST /api/mqtt/credentials (self-service)", () => {
     expect(res.body.username).toBe(TEST_USER_ID);
     expect(res.body.password).toMatch(/^[0-9a-f]{48}$/);
     expect(res.body.brokerUrl).toContain("/mqtt");
+    expect(configStoreMock.setMqttCred).toHaveBeenCalledWith(
+      TEST_USER_ID,
+      expect.stringMatching(/^[0-9a-f]{64}$/),
+      "user@met-hub.com",
+    );
   });
 
   it("requires an authenticated user", async () => {
@@ -237,7 +254,7 @@ describe("POST /api/mqtt/credentials (self-service)", () => {
       .delete("/api/mqtt/credentials")
       .set("Cookie", "jwt=user-token");
     expect(res.status).toBe(200);
-    expect(redisMock.hDel).toHaveBeenCalled();
+    expect(configStoreMock.deleteMqttCred).toHaveBeenCalledWith(TEST_USER_ID);
   });
 });
 

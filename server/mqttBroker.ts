@@ -5,6 +5,7 @@ import { Aedes, Client, PublishPacket, Subscription } from "aedes";
 import type { Duplex } from "node:stream";
 import websocketStream from "websocket-stream";
 import redisClient from "./redisClient";
+import * as configStore from "./configStore";
 import { getSettings, SETTINGS_CHANGED } from "./settings";
 import { allStationsCfg } from "./state";
 import { STATION_SENSORS } from "../common/stationModel";
@@ -56,6 +57,8 @@ let broker: Aedes | null = null;
 let wss: WebSocketServer | null = null;
 const clientsByUser: Map<string, number> = new Map();
 const allowedByClient: WeakMap<object, string[]> = new WeakMap();
+const userIdByClient: WeakMap<object, string> = new WeakMap();
+const connectedClientRefs: Set<Client> = new Set();
 
 function sha256(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -78,42 +81,74 @@ function topicMatches(topic: string, filter: string): boolean {
 const DOM_ACCESS_EMAIL = (process.env.DOM_ACCESS_EMAIL || "lubo.drobny@gmail.com").toLowerCase();
 
 async function hasDomAccess(userId: string): Promise<boolean> {
-  const adminId = await redisClient.hGet("USERS", "admin");
+  const [adminId, user] = await Promise.all([
+    configStore.getAdminId(),
+    configStore.getUserById(userId),
+  ]);
   if (adminId && userId === adminId) return true;
-  const raw = await redisClient.hGet("USERS", userId);
-  if (!raw) return false;
-  try {
-    const parsed = JSON.parse(raw) as { email?: string };
-    return parsed.email?.toLowerCase() === DOM_ACCESS_EMAIL;
-  } catch {
-    return false;
+  if (user?.isAdmin) return true;
+  if (user?.email && user.email.toLowerCase() === DOM_ACCESS_EMAIL) return true;
+  if (user?.email && allStationsCfg.hasEmailAccess?.("dom", user.email)) {
+    return true;
   }
+  return false;
 }
 
 async function resolveDomOwnerId(): Promise<string | null> {
-  const adminId = await redisClient.hGet("USERS", "admin");
-  if (adminId) return adminId;
-  const allUsers = await redisClient.hGetAll("USERS");
-  for (const [uid, raw] of Object.entries(allUsers)) {
-    if (uid === "admin") continue;
-    try {
-      const parsed = JSON.parse(raw) as { email?: string };
-      if (parsed.email?.toLowerCase() === DOM_ACCESS_EMAIL) return uid;
-    } catch {}
-  }
-  return null;
+  const configuredOwner = allStationsCfg.getStationByID("dom")?.owner;
+  if (configuredOwner) return configuredOwner;
+  return configStore.getAdminId();
 }
 
 async function buildAllowedTopics(userId: string): Promise<string[]> {
   const base = getSettings().mqtt.topicBase;
-  const patterns = [`methub/discovery/${userId}/#`];
-  const owned = allStationsCfg.getStationsByUser(userId);
-  if (owned) for (const id of owned) patterns.push(`${base}/${id}/#`);
-  for (const id of allStationsCfg.getPublicStations()) patterns.push(`${base}/${id}/#`);
-  if (await hasDomAccess(userId)) {
-    patterns.push(`${base}/dom/#`);
+  const patterns = new Set<string>([`methub/discovery/${userId}/#`]);
+  const [user, adminId] = await Promise.all([
+    configStore.getUserById(userId),
+    configStore.getAdminId(),
+  ]);
+  const isAdmin = Boolean(user?.isAdmin || (adminId && userId === adminId));
+
+  if (isAdmin) {
+    for (const id of allStationsCfg.getStations().keys()) {
+      patterns.add(`${base}/${id}/#`);
+    }
+    patterns.add(`${base}/dom/#`);
+    return [...patterns];
   }
-  return patterns;
+
+  const owned = allStationsCfg.getStationsByUser(userId);
+  if (owned) {
+    for (const id of owned) patterns.add(`${base}/${id}/#`);
+  }
+  for (const id of allStationsCfg.getPublicStations()) {
+    patterns.add(`${base}/${id}/#`);
+  }
+  if (user?.email) {
+    const shared = allStationsCfg.getStationsSharedWithEmail?.(user.email);
+    if (shared) {
+      for (const id of shared) patterns.add(`${base}/${id}/#`);
+    }
+  }
+  if (await hasDomAccess(userId)) {
+    patterns.add(`${base}/dom/#`);
+  }
+  return [...patterns];
+}
+
+async function refreshConnectedClientAcls(): Promise<void> {
+  await Promise.all(
+    [...connectedClientRefs].map(async (client) => {
+      const uid = userIdByClient.get(client);
+      if (!uid) return;
+      try {
+        const allowed = await buildAllowedTopics(uid);
+        allowedByClient.set(client, allowed);
+      } catch (err) {
+        console.warn("mqtt: failed to refresh ACL for client:", uid, err);
+      }
+    }),
+  );
 }
 
 function totalClients(): number {
@@ -210,13 +245,15 @@ export async function republishAll(): Promise<void> {
     if (raw != null) publish(`${base}/${id}/state`, raw, true);
     publish(`${base}/${id}/availability`, "stale", true);
   }
-  const domOwner = await resolveDomOwnerId();
-  if (domOwner) {
-    publishDiscoveryForStation("dom", domOwner);
+  if (!allStationsCfg.getStations().has("dom")) {
+    const domOwner = await resolveDomOwnerId();
+    if (domOwner) {
+      publishDiscoveryForStation("dom", domOwner);
+    }
+    const domRaw = await redisClient.get("dom-last");
+    if (domRaw != null) publish(`${base}/dom/state`, domRaw, true);
+    publish(`${base}/dom/availability`, "stale", true);
   }
-  const domRaw = await redisClient.get("dom-last");
-  if (domRaw != null) publish(`${base}/dom/state`, domRaw, true);
-  publish(`${base}/dom/availability`, "stale", true);
 }
 
 export function connectedClients(): number {
@@ -235,8 +272,8 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
       done(null, false);
       return;
     }
-    redisClient
-      .hGet("MQTT_CREDS", userId)
+    configStore
+      .getMqttCredHash(userId)
       .then(async (stored) => {
         if (stored == null || stored !== sha256(token)) {
           done(null, false);
@@ -244,6 +281,7 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
         }
         const allowed = await buildAllowedTopics(userId);
         allowedByClient.set(client, allowed);
+        userIdByClient.set(client, userId);
         done(null, true);
       })
       .catch(() => done(null, false));
@@ -260,10 +298,12 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
   };
 
   instance.on("client", (client: Client) => {
+    connectedClientRefs.add(client);
     const user = String((client as { username?: string }).username ?? "anonymous");
     clientsByUser.set(user, (clientsByUser.get(user) ?? 0) + 1);
   });
   instance.on("clientDisconnect", (client: Client) => {
+    connectedClientRefs.delete(client);
     const user = String((client as { username?: string }).username ?? "anonymous");
     const n = (clientsByUser.get(user) ?? 1) - 1;
     if (n <= 0) clientsByUser.delete(user);
@@ -299,10 +339,15 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
   sub
     .connect()
     .then(async () => {
-      await sub.subscribe("STATIONS_CFG_CHANGED", (id) => {
-        republishAll().catch((err) =>
-          console.error(`mqtt: republish after ${id} failed:`, err),
+      await sub.subscribe("STATIONS_CFG_CHANGED", (msg) => {
+        refreshConnectedClientAcls().catch((err) =>
+          console.error(`mqtt: ACL refresh after ${msg} failed:`, err),
         );
+        if (!msg.startsWith("acl:")) {
+          republishAll().catch((err) =>
+            console.error(`mqtt: republish after ${msg} failed:`, err),
+          );
+        }
       });
       await sub.subscribe(SETTINGS_CHANGED, (section) => {
         if (section === "mqtt") {

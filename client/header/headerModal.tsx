@@ -19,6 +19,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
   const [place, setPlace] = useState("");
   const [type, setType] = useState(StationType.GoGenMe3900);
   const [passkey, setPasskey] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
   const [error, setError] = useState("");
   const [step2, setStep2] = useState(false);
   const [id, setId] = useState("");
@@ -32,6 +33,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
     setPlace("");
     setType(StationType.GoGenMe3900);
     setPasskey("");
+    setIsPublic(true);
     setError("");
     setStep2(false);
     setId("");
@@ -60,13 +62,14 @@ const HeaderModal = observer(({ appContext }: Props) => {
         passkey: passkey.trim() || "dummy",
         id: "",
         measurement: null as any,
-        public: true,
+        public: isPublic,
         owner: "",
       });
       setError(res.err);
       if (res.id !== "") {
         // Refresh the station-selector options without switching selection.
-        await AllStationsCfgClient.fetchAllStationsCfg();
+        const cfg = await AllStationsCfgClient.fetchAllStationsCfg();
+        appContext.headerCtrl.setAllStations(cfg);
         setStep2(true);
         setId(res.id);
       }
@@ -159,6 +162,15 @@ const HeaderModal = observer(({ appContext }: Props) => {
                         onChange={(e) => setPasskey(e.target.value)}
                       />
                     </div>
+                    <label className="flex items-center gap-2 text-sm text-light/85 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isPublic}
+                        onChange={(e) => setIsPublic(e.target.checked)}
+                        className="accent-cyan"
+                      />
+                      <span>{t("modal.publicLabel")}</span>
+                    </label>
                     <div className="flex flex-row gap-4">
                       <button
                         type="button"

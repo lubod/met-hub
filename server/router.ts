@@ -9,6 +9,7 @@ import { OAuth2Client } from "google-auth-library";
 import { StationType } from "../common/stationType";
 import { createToken, verifyToken } from "./utils";
 import redisClient from "./redisClient";
+import * as configStore from "./configStore";
 import { allStationsCfg, AppError } from "./state";
 import { dom } from "./dom";
 import { IMeasurement } from "./measurement";
@@ -53,35 +54,6 @@ declare global {
 
 const DOM_ACCESS_EMAIL = (process.env.DOM_ACCESS_EMAIL || "lubo.drobny@gmail.com").toLowerCase();
 
-// Cache admin ID promise for 60 seconds to avoid a Redis fetch on every request
-let adminIdPromise: Promise<string | null> | null = null;
-let adminCacheExpiry = 0;
-
-function getAdminId(): Promise<string | null> {
-  if (process.env.NODE_ENV === "test") {
-    return redisClient.hGet("USERS", "admin").then((val) => val ?? null);
-  }
-  const now = Date.now();
-  if (adminIdPromise !== null && now < adminCacheExpiry) {
-    return adminIdPromise;
-  }
-  adminCacheExpiry = now + 60_000;
-  adminIdPromise = redisClient
-    .hGet("USERS", "admin")
-    .then((val) => {
-      // A transient miss (e.g. first call racing Redis connect) must not
-      // lock admins out for the full window.
-      if (val == null) adminCacheExpiry = now + 5_000;
-      return val ?? null;
-    })
-    .catch((err) => {
-      adminIdPromise = null;
-      adminCacheExpiry = 0;
-      throw err;
-    });
-  return adminIdPromise;
-}
-
 async function checkAuth(
   req: Request,
   silent: boolean = false,
@@ -89,31 +61,16 @@ async function checkAuth(
   if (req.cookies.jwt) {
     const decoded = verifyToken(req.cookies.jwt);
     if (decoded != null && decoded.id != null) {
-      const raw = await redisClient.hGet("USERS", decoded.id);
-      if (raw != null) {
-        let payload: {
-          given_name?: string;
-          family_name?: string;
-          email?: string;
-        } | null = null;
-        try {
-          payload = JSON.parse(raw);
-        } catch (err) {
-          if (err instanceof SyntaxError) {
-            throw new AppError(500, "Corrupted session data in USERS store");
-          }
-          throw err;
-        }
-        if (payload != null) {
-          return {
-            id: decoded.id,
-            given_name: payload.given_name ?? "",
-            family_name: payload.family_name ?? "",
-            email: payload.email ?? "",
-            createdAt: (decoded.iat ?? 0) * 1000,
-            expiresAt: (decoded.exp ?? 0) * 1000,
-          };
-        }
+      const stored = await configStore.getUserById(decoded.id);
+      if (stored != null) {
+        return {
+          id: stored.id,
+          given_name: stored.given_name ?? "",
+          family_name: stored.family_name ?? "",
+          email: stored.email ?? "",
+          createdAt: (decoded.iat ?? 0) * 1000,
+          expiresAt: (decoded.exp ?? 0) * 1000,
+        };
       }
     }
   }
@@ -132,19 +89,24 @@ async function checkAccess(
     throw new AppError(400, "Invalid params");
   }
   if (user != null) {
-    const admin = await getAdminId();
-    if (user.id === admin) {
-      return;
-    }
-    if (
-      stationID === "dom" &&
-      user.email.toLowerCase() === DOM_ACCESS_EMAIL.toLowerCase()
-    ) {
+    const admin = await configStore.getAdminId();
+    if (admin != null && user.id === admin) {
       return;
     }
     const mys = allStationsCfg.getStationsByUser(user.id);
     if (mys != null && mys.has(stationID)) {
       return;
+    }
+    if (!ownerOnly) {
+      if (allStationsCfg.hasEmailAccess?.(stationID, user.email)) {
+        return;
+      }
+      if (
+        stationID === "dom" &&
+        user.email.toLowerCase() === DOM_ACCESS_EMAIL.toLowerCase()
+      ) {
+        return;
+      }
     }
   }
   if (!ownerOnly) {
@@ -182,7 +144,7 @@ const requireAuthMiddleware: RequestHandler = catchAsync(async (req, res, next) 
 
 const requireAdmin: RequestHandler = catchAsync(async (req, _res, next) => {
   const user = await checkAuth(req);
-  const admin = await getAdminId();
+  const admin = await configStore.getAdminId();
   if (user == null || admin == null || user.id !== admin) {
     throw new AppError(403, "Admins only");
   }
@@ -204,16 +166,48 @@ const accessMiddleware = (
 
 // SSE
 
+interface SseClientMeta {
+  user: IUser | null;
+  isAdmin: boolean;
+}
+
 export const clients = new Map<number, Response>();
+const clientMeta = new WeakMap<Response, SseClientMeta>();
 export const MAX_SSE_CONNECTIONS = 100;
 let lastEventTime = 0;
 let nextClientId = 1;
+
+function canReceiveStationEvent(meta: SseClientMeta, stationID: string): boolean {
+  if (meta.isAdmin) return true;
+  if (allStationsCfg.getPublicStations()?.has(stationID)) return true;
+  if (meta.user != null) {
+    if (allStationsCfg.getStationsByUser(meta.user.id)?.has(stationID)) {
+      return true;
+    }
+    if (allStationsCfg.hasEmailAccess?.(stationID, meta.user.email)) {
+      return true;
+    }
+    if (
+      stationID === "dom" &&
+      meta.user.email.toLowerCase() === DOM_ACCESS_EMAIL
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export const writeEvent = (data: string, type: "raw" | "ping" | "minute") => {
   if (type === "ping" && Date.now() - lastEventTime < 20000) {
     return;
   }
   for (const [id, res] of clients) {
+    if (type !== "ping") {
+      const meta = clientMeta.get(res);
+      if (meta && !canReceiveStationEvent(meta, data)) {
+        continue;
+      }
+    }
     try {
       if (!res.writable || res.destroyed) {
         console.info(`${id} SSE not writable, removing client`);
@@ -254,7 +248,7 @@ export const writeEvent = (data: string, type: "raw" | "ping" | "minute") => {
 
 setInterval(() => writeEvent("-", "ping"), 25000).unref();
 
-function eventHandler(req: Request, res: Response) {
+function eventHandler(req: Request, res: Response, meta: SseClientMeta) {
   if (clients.size >= MAX_SSE_CONNECTIONS) {
     const oldestId = clients.keys().next().value;
     if (oldestId !== undefined) {
@@ -277,9 +271,11 @@ function eventHandler(req: Request, res: Response) {
     Connection: "keep-alive",
     "Content-Type": "text/event-stream",
   });
+  res.flushHeaders();
 
   const clientId = nextClientId;
   nextClientId += 1;
+  clientMeta.set(res, meta);
   clients.set(clientId, res);
   console.info(`${clientId} Connection opened`);
 
@@ -309,9 +305,13 @@ function eventHandler(req: Request, res: Response) {
 
 router.get(
   "/events",
+  authMiddleware,
   catchAsync(async (req: Request, res: Response) => {
     if (req.headers.accept === "text/event-stream") {
-      eventHandler(req, res);
+      const user = req.user ?? null;
+      const admin = user != null ? await configStore.getAdminId() : null;
+      const isAdmin = user != null && admin != null && user.id === admin;
+      eventHandler(req, res, { user, isAdmin });
     } else {
       res.json({ message: "Ok" });
     }
@@ -444,12 +444,12 @@ router.post(
       throw new AppError(401, "Email not verified");
     }
     const { token, createdAt, expiresAt } = createToken(payload.sub);
-    const userRecord = {
-      given_name: payload.given_name,
-      family_name: payload.family_name,
-      email: payload.email,
-    };
-    await redisClient.hSet("USERS", payload.sub, JSON.stringify(userRecord));
+    await configStore.upsertUser({
+      id: payload.sub,
+      given_name: payload.given_name ?? "",
+      family_name: payload.family_name ?? "",
+      email: payload.email ?? "",
+    });
     res
       .cookie("jwt", token, {
         expires: new Date(expiresAt),
@@ -475,9 +475,9 @@ router.get(
   catchAsync(async (req, res) => {
     const user = req.user ?? null;
     if (user != null) {
-      const admin = await getAdminId();
+      const admin = await configStore.getAdminId();
       // Boolean only: the raw admin account id must not leak to clients.
-      res.status(200).json({ user, isAdmin: user.id === admin });
+      res.status(200).json({ user, isAdmin: admin != null && user.id === admin });
     } else {
       res.status(200).json(null);
     }
@@ -499,11 +499,28 @@ router.get(
     const result: Array<Partial<IStation>> = [];
 
     const rs = new Set<string>();
+    const admin = user != null ? await configStore.getAdminId() : null;
+    const isAdmin = user != null && admin != null && user.id === admin;
+
+    if (isAdmin) {
+      const allMap = allStationsCfg.getStations?.();
+      if (allMap != null) {
+        for (const sid of allMap.keys()) {
+          rs.add(sid);
+        }
+      }
+    }
 
     if (user != null) {
       const mys = allStationsCfg.getStationsByUser(user.id);
       if (mys != null) {
         for (const sid of mys) {
+          rs.add(sid);
+        }
+      }
+      const shared = allStationsCfg.getStationsSharedWithEmail?.(user.email);
+      if (shared != null) {
+        for (const sid of shared) {
           rs.add(sid);
         }
       }
@@ -516,12 +533,18 @@ router.get(
       }
     }
 
-    const admin = user != null ? await getAdminId() : null;
+    if (
+      user != null &&
+      user.email.toLowerCase() === DOM_ACCESS_EMAIL &&
+      allStationsCfg.getStationByID("dom") != null
+    ) {
+      rs.add("dom");
+    }
+
     for (const sid of rs) {
       const station = allStationsCfg.getStationByID(sid);
       if (station == null) continue;
       const isOwner = user != null && user.id === station.owner;
-      const isAdmin = user != null && user.id === admin;
       const item: Partial<IStation> = {
         id: station.id,
         lat: station.lat,
@@ -536,7 +559,11 @@ router.get(
       result.push(item);
     }
 
-    if (user != null && user.email.toLowerCase() === DOM_ACCESS_EMAIL) {
+    if (
+      !rs.has("dom") &&
+      user != null &&
+      user.email.toLowerCase() === DOM_ACCESS_EMAIL
+    ) {
       result.push({
         id: "dom",
         lat: 0,
@@ -775,7 +802,7 @@ async function tryAutoClaim(identifier: string, req: Request): Promise<boolean> 
     place: `Intercepted ${identifier.slice(0, 12)}`,
     passkey: identifier,
     public: false,
-    owner: bridge.ownerId || (await getAdminId()) || "",
+    owner: bridge.ownerId || (await configStore.getAdminId()) || "",
   });
   console.info("bridge: auto-claimed station", id, "for", identifier.slice(0, 8));
   return true;
@@ -1001,6 +1028,8 @@ router.post(
         }
 
         const id = crypto.randomBytes(4).toString("hex");
+        const isPublic =
+          typeof req.body.public === "boolean" ? req.body.public : true;
         const station: Omit<IStation, "measurement"> = {
           id,
           lat: latNum,
@@ -1008,7 +1037,7 @@ router.post(
           owner,
           passkey: pk,
           place: trimPlace,
-          public: true,
+          public: isPublic,
           type,
         };
         await allStationsCfg.addStation(station);
@@ -1021,6 +1050,172 @@ router.post(
     } else {
       throw new AppError(400, "Invalid params");
     }
+  }),
+);
+
+// ── Station & access management ──
+
+function toManagedStation(
+  station: IStation,
+  usersMap: Map<string, configStore.StoredUser>,
+) {
+  return {
+    id: station.id,
+    place: station.place,
+    type: station.type,
+    lat: station.lat,
+    lon: station.lon,
+    public: station.public,
+    owner: station.owner,
+    ownerEmail: usersMap.get(station.owner)?.email ?? "",
+    sharedWith: allStationsCfg.getStationAccessEmails?.(station.id) ?? [],
+    canDelete: station.id !== "dom",
+  };
+}
+
+router.get(
+  "/api/stations/manage",
+  requireAuthMiddleware,
+  catchAsync(async (req, res) => {
+    const user = req.user!;
+    const [admin, usersMap] = await Promise.all([
+      configStore.getAdminId(),
+      configStore.getAllUsersMap(),
+    ]);
+    const isAdmin = admin != null && user.id === admin;
+
+    const list: IStation[] = [];
+    if (isAdmin) {
+      const allMap = allStationsCfg.getStations?.();
+      if (allMap != null) {
+        for (const st of allMap.values()) {
+          list.push(st);
+        }
+      }
+    } else {
+      const owned = allStationsCfg.getStationsByUser(user.id);
+      if (owned != null) {
+        for (const sid of owned) {
+          const st = allStationsCfg.getStationByID(sid);
+          if (st) list.push(st);
+        }
+      }
+    }
+
+    res.status(200).json(list.map((st) => toManagedStation(st, usersMap)));
+  }),
+);
+
+router.patch(
+  "/api/stations/:stationID",
+  requireAuthMiddleware,
+  accessMiddleware((req) => req.params.stationID, true),
+  catchAsync(async (req, res) => {
+    const { stationID } = req.params;
+    const body = req.body ?? {};
+    const patch: {
+      place?: string;
+      public?: boolean;
+      lat?: number;
+      lon?: number;
+    } = {};
+
+    if (body.place !== undefined) {
+      const trimmed = String(body.place).trim();
+      if (!trimmed) throw new AppError(400, "Empty place name");
+      if (trimmed.length > 100) throw new AppError(400, "Place name too long");
+      patch.place = trimmed;
+    }
+    if (body.public !== undefined) {
+      if (typeof body.public !== "boolean") {
+        throw new AppError(400, "public must be boolean");
+      }
+      patch.public = body.public;
+    }
+    if (body.lat !== undefined) {
+      const latNum = parseFloat(body.lat);
+      if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+        throw new AppError(400, "Invalid lat/lon values");
+      }
+      patch.lat = latNum;
+    }
+    if (body.lon !== undefined) {
+      const lonNum = parseFloat(body.lon);
+      if (!Number.isFinite(lonNum) || lonNum < -180 || lonNum > 180) {
+        throw new AppError(400, "Invalid lat/lon values");
+      }
+      patch.lon = lonNum;
+    }
+
+    if (Object.keys(patch).length === 0) {
+      throw new AppError(400, "No valid fields to update");
+    }
+
+    const updated = await allStationsCfg.updateStation(stationID, patch);
+    if (!updated) {
+      throw new AppError(404, "Station not found");
+    }
+    const usersMap = await configStore.getAllUsersMap();
+    res.status(200).json(toManagedStation(updated, usersMap));
+  }),
+);
+
+router.delete(
+  "/api/stations/:stationID",
+  requireAuthMiddleware,
+  accessMiddleware((req) => req.params.stationID, true),
+  catchAsync(async (req, res) => {
+    const { stationID } = req.params;
+    if (stationID === "dom") {
+      throw new AppError(400, "Cannot delete dom station");
+    }
+    const deleted = await allStationsCfg.deleteStation(stationID);
+    if (!deleted) {
+      throw new AppError(404, "Station not found");
+    }
+    res.status(200).json({ deleted: stationID });
+  }),
+);
+
+router.post(
+  "/api/stations/:stationID/access",
+  requireAuthMiddleware,
+  accessMiddleware((req) => req.params.stationID, true),
+  catchAsync(async (req, res) => {
+    const { stationID } = req.params;
+    const email = String(req.body?.email ?? "")
+      .trim()
+      .toLowerCase();
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new AppError(400, "Invalid email address");
+    }
+    const current = allStationsCfg.getStationAccessEmails?.(stationID) ?? [];
+    if (!current.includes(email) && current.length >= 50) {
+      throw new AppError(400, "Max shared users per station reached");
+    }
+    const sharedWith = await allStationsCfg.grantAccess(
+      stationID,
+      email,
+      req.user!.email,
+    );
+    res.status(200).json({ stationId: stationID, sharedWith });
+  }),
+);
+
+router.delete(
+  "/api/stations/:stationID/access",
+  requireAuthMiddleware,
+  accessMiddleware((req) => req.params.stationID, true),
+  catchAsync(async (req, res) => {
+    const { stationID } = req.params;
+    const email = String(req.body?.email ?? req.query?.email ?? "")
+      .trim()
+      .toLowerCase();
+    if (!email) {
+      throw new AppError(400, "Invalid email address");
+    }
+    const sharedWith = await allStationsCfg.revokeAccess(stationID, email);
+    res.status(200).json({ stationId: stationID, sharedWith });
   }),
 );
 
@@ -1060,16 +1255,8 @@ router.post("/api/mqtt/credentials", requireAuthMiddleware, catchAsync(async (re
   settingsService.assertInitialized();
   const user = req.user!;
   const token = crypto.randomBytes(24).toString("hex");
-  await redisClient.hSet(
-    "MQTT_CREDS",
-    user.id,
-    crypto.createHash("sha256").update(token).digest("hex"),
-  );
-  await redisClient.hSet(
-    "MQTT_CREDS_INFO",
-    user.id,
-    JSON.stringify({ created: Date.now(), email: user.email }),
-  );
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  await configStore.setMqttCred(user.id, tokenHash, user.email);
   res.status(200).json({
     username: user.id,
     password: token,
@@ -1080,8 +1267,7 @@ router.post("/api/mqtt/credentials", requireAuthMiddleware, catchAsync(async (re
 
 router.delete("/api/mqtt/credentials", requireAuthMiddleware, catchAsync(async (req, res) => {
   const user = req.user!;
-  await redisClient.hDel("MQTT_CREDS", user.id);
-  await redisClient.hDel("MQTT_CREDS_INFO", user.id);
+  await configStore.deleteMqttCred(user.id);
   res.status(200).json({});
 }));
 

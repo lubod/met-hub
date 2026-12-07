@@ -6,13 +6,9 @@ import { allStationsCfg } from "./state";
 import { dom } from "./dom";
 import redisClient from "./redisClient";
 import { initSettings } from "./settings";
+import { initConfigStore } from "./configStore";
 import { initMqttBroker } from "./mqttBroker";
 import { ensureDomTableColumns } from "./db";
-
-redisClient.connect().catch((err) => {
-  console.error("Fatal: failed to connect to Redis:", err);
-  process.exit(1);
-});
 
 let aggregator: Aggregator | null = null;
 
@@ -22,18 +18,24 @@ const server = httpServer.listen(8089, "0.0.0.0", () => {
   console.log("Listening at ", addr);
 });
 
-initSettings()
+redisClient
+  .connect()
+  .then(() => initSettings())
+  .then(() => initConfigStore())
   .then(() => ensureDomTableColumns())
   .then(() => allStationsCfg.readCfg())
   .then(async () => {
     const measurements = allStationsCfg.getMeasurements();
-    measurements.push(dom);
+    if (allStationsCfg.getStationByID(dom.getStationID()) == null) {
+      measurements.push(dom);
+    }
     aggregator = new Aggregator(measurements);
     aggregator.start();
     await initMqttBroker(httpServer);
   })
   .catch((err) => {
     console.error("Failed to start station services:", err);
+    process.exit(1);
   });
 
 async function gracefulShutdown(signal: string) {

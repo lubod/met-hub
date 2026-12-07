@@ -7,6 +7,7 @@ import Heading from "../misc/heading";
 import Myhr from "../misc/myhr";
 import Header from "../header/header";
 import SettingsCtrl from "./settingsCtrl";
+import { ManagedStation } from "./settingsData";
 import { t } from "../i18n/i18n";
 
 type Props = {
@@ -82,13 +83,219 @@ const AdminChip = observer(() => (
   </span>
 ));
 
+const StationCard = observer(
+  ({
+    station,
+    appContext,
+    isAdmin,
+  }: {
+    station: ManagedStation;
+    appContext: AppContext;
+    isAdmin: boolean;
+  }) => {
+    const [name, setName] = React.useState(station.place);
+    const [email, setEmail] = React.useState("");
+    const [confirmDelete, setConfirmDelete] = React.useState(false);
+    const busy = settingsCtrl.data.saving === `station:${station.id}`;
+    const accessBusy = settingsCtrl.data.saving === `access:${station.id}`;
+
+    React.useEffect(() => {
+      setName(station.place);
+    }, [station.place]);
+
+    const trimmedName = name.trim();
+    const canSaveName =
+      !busy && trimmedName !== "" && trimmedName !== station.place;
+
+    return (
+      <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-black/25 p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs text-white/60">
+              {station.id}
+            </span>
+            <span className="rounded border border-white/15 bg-white/5 px-2 py-0.5 text-xs text-white/75">
+              {station.type}
+            </span>
+            <span
+              className={`rounded px-2 py-0.5 text-xs font-medium ${
+                station.public
+                  ? "border border-emerald-400/40 bg-emerald-500/10 text-emerald-300"
+                  : "border border-amber-400/40 bg-amber-500/10 text-amber-300"
+              }`}
+            >
+              {station.public
+                ? t("settings.stationPublic")
+                : t("settings.stationPrivate")}
+            </span>
+            {isAdmin &&
+              station.owner !== appContext.authCtrl.authData.id &&
+              station.ownerEmail !== "" && (
+                <span className="text-xs text-white/55">
+                  {t("settings.stationOwner", { email: station.ownerEmail })}
+                </span>
+              )}
+          </div>
+
+          {station.canDelete && (
+            <div className="flex items-center gap-2">
+              {confirmDelete ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded border border-red-400/50 bg-red-500/20 px-2.5 py-1 text-xs text-red-200 hover:bg-red-500/30"
+                    disabled={busy}
+                    onClick={async () => {
+                      const ok = await settingsCtrl.deleteStation(station.id);
+                      if (ok) {
+                        setConfirmDelete(false);
+                        appContext.fetchCfg();
+                      }
+                    }}
+                  >
+                    {t("settings.deleteConfirm")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-glass px-2.5 py-1 text-xs"
+                    disabled={busy}
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    {t("settings.deleteCancel")}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-glass px-2.5 py-1 text-xs text-white/70 hover:text-red-300"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  {t("settings.deleteStation")}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {confirmDelete && (
+          <div className="text-xs text-white/55">{t("settings.deleteNote")}</div>
+        )}
+
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!canSaveName) return;
+            const ok = await settingsCtrl.updateStation(station.id, {
+              place: trimmedName,
+            });
+            if (ok) appContext.fetchCfg();
+          }}
+        >
+          <input
+            type="text"
+            className="glass-input flex-1 min-w-[180px]"
+            placeholder={t("settings.stationNamePlaceholder")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn-glass px-3 py-1.5 text-xs disabled:opacity-40"
+            disabled={!canSaveName}
+          >
+            {t("settings.saveName")}
+          </button>
+        </form>
+
+        <Toggle
+          label={t("settings.publicToggle")}
+          value={station.public}
+          onChange={async (v) => {
+            if (busy) return;
+            const ok = await settingsCtrl.updateStation(station.id, {
+              public: v,
+            });
+            if (ok) appContext.fetchCfg();
+          }}
+        />
+
+        <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
+          <span className="text-xs font-medium text-white/70">
+            {t("settings.sharedAccess")}
+          </span>
+          {station.public && (
+            <span className="text-xs text-white/50">
+              {t("settings.sharedAccessPublicHint")}
+            </span>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {station.sharedWith.length === 0 ? (
+              <span className="text-xs text-white/45">
+                {t("settings.sharedAccessEmpty")}
+              </span>
+            ) : (
+              station.sharedWith.map((em) => (
+                <span
+                  key={em}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-xs"
+                >
+                  <span>{em}</span>
+                  <button
+                    type="button"
+                    aria-label={t("settings.revokeEmailAria", { email: em })}
+                    className="text-white/55 hover:text-red-300"
+                    disabled={accessBusy}
+                    onClick={() => settingsCtrl.revokeAccess(station.id, em)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const trimmed = email.trim();
+              if (!trimmed || accessBusy) return;
+              const ok = await settingsCtrl.grantAccess(station.id, trimmed);
+              if (ok) setEmail("");
+            }}
+          >
+            <input
+              type="email"
+              className="glass-input flex-1 min-w-[200px]"
+              placeholder={t("settings.shareEmailPlaceholder")}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="btn-glass px-3 py-1.5 text-xs disabled:opacity-40"
+              disabled={accessBusy || email.trim() === ""}
+            >
+              {t("settings.shareAdd")}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  },
+);
+
 const SettingsView = observer(({ appContext, className }: Props) => {
   const data = settingsCtrl.data;
   const isAdmin = appContext.authCtrl.authData.isAdmin === true;
   const isAuth = appContext.authCtrl.authData.isAuth;
 
   React.useEffect(() => {
-    if (isAuth) settingsCtrl.load();
+    if (isAuth) {
+      settingsCtrl.load();
+      settingsCtrl.loadStations();
+    }
   }, [isAuth]);
 
   if (!isAuth) {
@@ -115,6 +322,32 @@ const SettingsView = observer(({ appContext, className }: Props) => {
       </div>
       {data.error !== "" && (
         <div className="text-red text-sm">{data.error}</div>
+      )}
+      <Myhr />
+
+      {/* Stations & access management */}
+      <SectionTitle text={t("settings.stationsTitle")} />
+      <p className="text-white/60 text-sm">{t("settings.stationsSubtitle")}</p>
+      {data.stationError !== "" && (
+        <div className="mt-2 text-red text-sm">{data.stationError}</div>
+      )}
+      {data.stationsLoading ? (
+        <div className="mt-2 text-sm text-light/60">{t("settings.loading")}</div>
+      ) : data.stations.length === 0 ? (
+        <div className="mt-2 text-sm text-white/50">
+          {t("settings.stationsEmpty")}
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-col gap-3">
+          {data.stations.map((st) => (
+            <StationCard
+              key={st.id}
+              station={st}
+              appContext={appContext}
+              isAdmin={isAdmin}
+            />
+          ))}
+        </div>
       )}
       <Myhr />
 

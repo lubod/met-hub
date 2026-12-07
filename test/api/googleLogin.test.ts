@@ -12,6 +12,16 @@ const googleMock = vi.hoisted(() => ({
   verifyIdToken: vi.fn(),
 }));
 
+const configStoreMock = vi.hoisted(() => ({
+  getUserById: vi.fn(async () => null),
+  getAdminId: vi.fn(async () => null),
+  upsertUser: vi.fn(async (u: any) => ({ ...u, isAdmin: false })),
+  getAllUsersMap: vi.fn(async () => new Map()),
+  getMqttCredHash: vi.fn(async () => null),
+  setMqttCred: vi.fn(async () => undefined),
+  deleteMqttCred: vi.fn(async () => undefined),
+}));
+
 const redisMock = vi.hoisted(() => ({
   connect: vi.fn(),
   get: vi.fn().mockResolvedValue(null),
@@ -48,6 +58,7 @@ vi.mock("../../server/utils", () => ({
 }));
 
 vi.mock("../../server/redisClient", () => ({ default: redisMock }));
+vi.mock("../../server/configStore", () => configStoreMock);
 
 vi.mock("../../server/state", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../../server/state")>();
@@ -88,7 +99,7 @@ function googlePayload(overrides: Record<string, unknown> = {}) {
 describe("POST /api/googleLogin", () => {
   beforeEach(() => {
     googleMock.verifyIdToken.mockReset();
-    redisMock.hSet.mockClear();
+    configStoreMock.upsertUser.mockClear();
   });
 
   it("issues a JWT cookie and stores the user record on a valid token", async () => {
@@ -105,15 +116,12 @@ describe("POST /api/googleLogin", () => {
     expect(res.body.email).toBe("user@example.com");
     const cookie = res.headers["set-cookie"]?.[0] ?? "";
     expect(cookie).toContain("jwt=jwt-token");
-    expect(redisMock.hSet).toHaveBeenCalledWith(
-      "USERS",
-      TEST_USER_ID,
-      JSON.stringify({
-        given_name: "Test",
-        family_name: "User",
-        email: "user@example.com",
-      }),
-    );
+    expect(configStoreMock.upsertUser).toHaveBeenCalledWith({
+      id: TEST_USER_ID,
+      given_name: "Test",
+      family_name: "User",
+      email: "user@example.com",
+    });
   });
 
   it("returns 401 when the token payload is empty", async () => {
@@ -136,7 +144,7 @@ describe("POST /api/googleLogin", () => {
       .send({ token: "unverified-email-token" });
 
     expect(res.status).toBe(401);
-    expect(redisMock.hSet).not.toHaveBeenCalled();
+    expect(configStoreMock.upsertUser).not.toHaveBeenCalled();
   });
 
   it("does not leak verification errors to the client", async () => {

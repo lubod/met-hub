@@ -217,5 +217,82 @@ ALTER TABLE ONLY public.forecasts
 
 
 --
+-- Name: settings; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE IF NOT EXISTS public.settings (
+    key text PRIMARY KEY,
+    value jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by text NOT NULL
+);
+
+
+--
+-- Name: users; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE IF NOT EXISTS public.users (
+    id text PRIMARY KEY,
+    email text DEFAULT ''::text NOT NULL,
+    given_name text DEFAULT ''::text NOT NULL,
+    family_name text DEFAULT ''::text NOT NULL,
+    is_admin boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_login_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS users_email_lower_idx ON public.users (lower(email));
+
+
+--
+-- Name: stations; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE IF NOT EXISTS public.stations (
+    id text PRIMARY KEY,
+    owner_id text DEFAULT ''::text NOT NULL,
+    place text NOT NULL,
+    type text NOT NULL,
+    lat double precision DEFAULT 0 NOT NULL,
+    lon double precision DEFAULT 0 NOT NULL,
+    passkey text DEFAULT ''::text NOT NULL,
+    is_public boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS stations_passkey_idx ON public.stations (passkey);
+
+
+--
+-- Name: station_access; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE IF NOT EXISTS public.station_access (
+    station_id text NOT NULL REFERENCES public.stations(id) ON DELETE CASCADE,
+    email text NOT NULL,
+    role text DEFAULT 'viewer'::text NOT NULL,
+    granted_by text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (station_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS station_access_email_idx ON public.station_access (email);
+
+
+--
+-- Name: mqtt_credentials; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE IF NOT EXISTS public.mqtt_credentials (
+    user_id text PRIMARY KEY,
+    token_hash text NOT NULL,
+    email text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- PostgreSQL database dump complete
 --

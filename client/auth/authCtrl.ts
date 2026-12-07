@@ -76,6 +76,7 @@ export default class AuthCtrl {
       email,
     );
     this.appContext.fetchCfg();
+    this.appContext.reconnectEvents();
   }
 
   async logout() {
@@ -86,6 +87,7 @@ export default class AuthCtrl {
       console.error("logout request failed:", e);
     } finally {
       this.appContext.fetchCfg();
+      this.appContext.reconnectEvents();
     }
   }
 }

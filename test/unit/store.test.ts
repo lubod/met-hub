@@ -25,19 +25,26 @@ vi.mock("../../server/redisClient", () => ({
   default: {
     connect: vi.fn().mockResolvedValue(null),
     disconnect: vi.fn().mockResolvedValue(null),
-    hGetAll: vi.fn().mockResolvedValue({
-      station1: JSON.stringify({
-        id: "station1",
-        lat: 50,
-        lon: 14,
-        type: "GoGen Me 3900",
-        place: "Test",
-        passkey: "testpasskey",
-        public: true,
-        owner: "local",
-      }),
-    }),
   },
+}));
+
+vi.mock("../../server/configStore", () => ({
+  initConfigStore: vi.fn().mockResolvedValue(undefined),
+  listStations: vi.fn().mockResolvedValue([
+    {
+      id: "station1",
+      lat: 50,
+      lon: 14,
+      type: "GoGen Me 3900",
+      place: "Test",
+      passkey: "testpasskey",
+      public: true,
+      owner: "local",
+    },
+  ]),
+  listAllStationAccess: vi.fn().mockResolvedValue(new Map()),
+  getStationRow: vi.fn().mockResolvedValue(null),
+  listStationAccess: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("../../server/settings", () => ({

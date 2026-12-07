@@ -33,6 +33,8 @@ export class AppContext {
 
   forecastCtrl: ForecastCtrl;
 
+  sseSource: ReconnectingEventSource | null = null;
+
   listener = (e: MessageEvent) => {
     const parts = (e.data as string).split(":");
     if (parts.length < 2) return;
@@ -54,13 +56,12 @@ export class AppContext {
     this.forecastCtrl = new ForecastCtrl(this.authCtrl.authData);
   }
 
-  start() {
-    this.authCtrl.start();
-    this.headerCtrl.start();
-    this.chartsCtrl.start();
-    this.cCtrl.start();
-    this.forecastCtrl.start();
-    // SSE
+  reconnectEvents() {
+    if (this.sseSource) {
+      this.sseSource.removeEventListener("message", this.listener);
+      this.sseSource.close();
+      this.sseSource = null;
+    }
     const source = new ReconnectingEventSource("/events");
     source.addEventListener("message", this.listener);
     source.addEventListener("open", () => {
@@ -72,6 +73,16 @@ export class AppContext {
       // surfaces ERR_NETWORK_IO_SUSPENDED). Log verbosity accordingly.
       console.debug("SSE disconnected, auto-reconnecting:", e);
     });
+    this.sseSource = source;
+  }
+
+  start() {
+    this.authCtrl.start();
+    this.headerCtrl.start();
+    this.chartsCtrl.start();
+    this.cCtrl.start();
+    this.forecastCtrl.start();
+    this.reconnectEvents();
   }
 
   setMeasurementAndLoad(measurementDesc: ISensor) {

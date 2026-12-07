@@ -51,6 +51,12 @@ const redisMock = vi.hoisted(() => ({
   })),
 }));
 
+const configStoreMock = vi.hoisted(() => ({
+  getUserById: vi.fn(async (_id: string): Promise<any> => null),
+  getAdminId: vi.fn(async (): Promise<string | null> => null),
+  getMqttCredHash: vi.fn(async (_id: string): Promise<string | null> => null),
+}));
+
 const stationsMap = vi.hoisted(
   () =>
     new Map([
@@ -104,11 +110,19 @@ vi.mock("aedes", async (importOriginal) => {
 });
 
 vi.mock("../../server/redisClient", () => ({ default: redisMock }));
+vi.mock("../../server/configStore", () => configStoreMock);
 
 vi.mock("../../server/settings", () => ({
   SETTINGS_CHANGED: "SETTINGS_CHANGED",
   getSettings: () => ({ mqtt: mqttSettings }),
 }));
+
+const sharedEmailMock = vi.hoisted(() =>
+  vi.fn((_email: string): Set<string> | undefined => undefined),
+);
+const hasEmailAccessMock = vi.hoisted(() =>
+  vi.fn((_sid: string, _email: string) => false),
+);
 
 vi.mock("../../server/state", () => ({
   allStationsCfg: {
@@ -117,6 +131,8 @@ vi.mock("../../server/state", () => ({
     getStationsByUser: (uid: string) =>
       uid === "user1" ? new Set(["priv1"]) : new Set<string>(),
     getPublicStations: () => new Set(["pub1"]),
+    getStationsSharedWithEmail: sharedEmailMock,
+    hasEmailAccess: hasEmailAccessMock,
   },
 }));
 
@@ -137,6 +153,11 @@ describe("MQTT broker (mqttBroker.ts)", () => {
     redisMock.get.mockReset().mockResolvedValue(null);
     redisMock.hGet.mockReset().mockResolvedValue(null);
     redisMock.hGetAll.mockReset().mockResolvedValue({});
+    configStoreMock.getUserById.mockReset().mockResolvedValue(null);
+    configStoreMock.getAdminId.mockReset().mockResolvedValue(null);
+    configStoreMock.getMqttCredHash.mockReset().mockResolvedValue(null);
+    sharedEmailMock.mockReset().mockReturnValue(undefined);
+    hasEmailAccessMock.mockReset().mockReturnValue(false);
   });
 
   it("authenticates valid credentials, builds ACLs including dom, and denies client publish", async () => {
@@ -144,10 +165,16 @@ describe("MQTT broker (mqttBroker.ts)", () => {
     expect(broker).not.toBeNull();
 
     const secret = "secret-token";
-    redisMock.hGet.mockImplementation(async (hash: string, key: string) => {
-      if (hash === "MQTT_CREDS" && key === "user1") return sha256(secret);
-      if (hash === "USERS" && key === "admin") return "user1";
-      return null;
+    configStoreMock.getMqttCredHash.mockImplementation(async (uid: string) =>
+      uid === "user1" ? sha256(secret) : null,
+    );
+    configStoreMock.getAdminId.mockResolvedValue("user1");
+    configStoreMock.getUserById.mockResolvedValue({
+      id: "user1",
+      email: "admin@example.com",
+      given_name: "Admin",
+      family_name: "User",
+      isAdmin: true,
     });
 
     // 1. Empty creds rejected
@@ -206,16 +233,23 @@ describe("MQTT broker (mqttBroker.ts)", () => {
     expect(pubErr?.message).toBe("MQTT access is read-only");
   });
 
-  it("denies dom topic subscription for non-dom user", async () => {
+  it("denies dom topic subscription for non-dom user, and allows shared private station via email ACL", async () => {
     const broker = brokerHolder.instance!;
     const secret = "regular-secret";
-    redisMock.hGet.mockImplementation(async (hash: string, key: string) => {
-      if (hash === "MQTT_CREDS" && key === "user2") return sha256(secret);
-      if (hash === "USERS" && key === "admin") return "admin-id";
-      if (hash === "USERS" && key === "user2")
-        return JSON.stringify({ email: "other@example.com" });
-      return null;
+    configStoreMock.getMqttCredHash.mockImplementation(async (uid: string) =>
+      uid === "user2" ? sha256(secret) : null,
+    );
+    configStoreMock.getAdminId.mockResolvedValue("admin-id");
+    configStoreMock.getUserById.mockResolvedValue({
+      id: "user2",
+      email: "other@example.com",
+      given_name: "Other",
+      family_name: "User",
+      isAdmin: false,
     });
+    sharedEmailMock.mockImplementation((email: string) =>
+      email === "other@example.com" ? new Set(["priv1"]) : undefined,
+    );
 
     const client2 = {} as Client;
     const ok = await new Promise<boolean | null>((resolve) => {
@@ -228,20 +262,21 @@ describe("MQTT broker (mqttBroker.ts)", () => {
     });
     expect(ok).toBe(true);
 
-    const domSub = await new Promise<Subscription | null | undefined>((resolve) => {
-      broker.authorizeSubscribe(
-        client2,
-        { topic: "methub/dom/state", qos: 0 } as Subscription,
-        (_err, sub) => resolve(sub),
-      );
-    });
-    expect(domSub).toBeNull();
+    const checkSub2 = (topic: string) =>
+      new Promise<Subscription | null | undefined>((resolve) => {
+        broker.authorizeSubscribe(
+          client2,
+          { topic, qos: 0 } as Subscription,
+          (_err, sub) => resolve(sub),
+        );
+      });
+
+    expect(await checkSub2("methub/dom/state")).toBeNull();
+    expect((await checkSub2("methub/priv1/state"))?.topic).toBe("methub/priv1/state");
   });
 
   it("publishes discovery configs when haDiscovery=true and clears them when haDiscovery=false", async () => {
-    redisMock.hGet.mockImplementation(async (hash: string, key: string) =>
-      hash === "USERS" && key === "admin" ? "user1" : null,
-    );
+    configStoreMock.getAdminId.mockResolvedValue("user1");
     redisMock.get.mockImplementation(async (key: string) => {
       if (key === "station_pub1-last") return JSON.stringify({ temp: 12.3 });
       if (key === "dom-last") return JSON.stringify({ temp: 21.0 });

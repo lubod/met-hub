@@ -28,6 +28,15 @@ vi.mock("../../server/utils", () => ({
 }));
 
 vi.mock("../../server/redisClient", () => ({ default: redisMock }));
+vi.mock("../../server/configStore", () => ({
+  getUserById: vi.fn(async () => null),
+  getAdminId: vi.fn(async () => null),
+  upsertUser: vi.fn(),
+  getAllUsersMap: vi.fn(async () => new Map()),
+  getMqttCredHash: vi.fn(async () => null),
+  setMqttCred: vi.fn(),
+  deleteMqttCred: vi.fn(),
+}));
 
 vi.mock("../../server/state", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../../server/state")>();

@@ -31,6 +31,16 @@ const redisMock = vi.hoisted(() => ({
   on: vi.fn(),
 }));
 
+const configStoreMock = vi.hoisted(() => ({
+  getUserById: vi.fn(async (_id: string): Promise<any> => null),
+  getAdminId: vi.fn(async (): Promise<string | null> => null),
+  upsertUser: vi.fn(async (u: any) => ({ ...u, isAdmin: false })),
+  getAllUsersMap: vi.fn(async () => new Map()),
+  getMqttCredHash: vi.fn(async () => null),
+  setMqttCred: vi.fn(async () => undefined),
+  deleteMqttCred: vi.fn(async () => undefined),
+}));
+
 const mockVerifyToken = vi.hoisted(() => vi.fn(() => null as any));
 
 // ── Module mocks ─────────────────────────────────────────────────────────────
@@ -41,16 +51,20 @@ vi.mock("../../server/utils", () => ({
 }));
 
 vi.mock("../../server/redisClient", () => ({ default: redisMock }));
+vi.mock("../../server/configStore", () => configStoreMock);
 
 vi.mock("../../server/state", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../../server/state")>();
   return {
     AppError: mod.AppError,
     allStationsCfg: {
+      getStations: vi.fn(() => new Map()),
       getStationByID: vi.fn(() => undefined),
       getStationByPasskey: vi.fn(() => undefined),
       getStationsByUser: vi.fn(() => undefined),
       getPublicStations: vi.fn(() => new Set<string>()),
+      getStationsSharedWithEmail: vi.fn(() => undefined),
+      hasEmailAccess: vi.fn(() => false),
       addStation: vi.fn(),
     },
   };
@@ -72,7 +86,8 @@ vi.mock("../../server/forecast", () => ({
 describe("GET /api/getUserProfile", () => {
   beforeEach(() => {
     mockVerifyToken.mockReturnValue(null);
-    redisMock.hGet.mockResolvedValue(null);
+    configStoreMock.getUserById.mockResolvedValue(null);
+    configStoreMock.getAdminId.mockResolvedValue(null);
   });
 
   it("returns null when no JWT cookie is present", async () => {
@@ -90,14 +105,13 @@ describe("GET /api/getUserProfile", () => {
     expect(res.body).toBeNull();
   });
 
-  it("returns user profile when JWT is valid and user exists in Redis", async () => {
+  it("returns user profile when JWT is valid and user exists in configStore", async () => {
     mockVerifyToken.mockReturnValue(userPayload());
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) => {
-      if (key === TEST_USER_ID) {
-        return JSON.stringify({ given_name: "Jan", family_name: "Novak" });
-      }
-      return null;
-    });
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, email: "jan@example.com", given_name: "Jan", family_name: "Novak", isAdmin: false }
+        : null,
+    );
 
     const res = await request(app)
       .get("/api/getUserProfile")
@@ -110,15 +124,12 @@ describe("GET /api/getUserProfile", () => {
 
   it("reports isAdmin=true (boolean) when logged-in user is admin, without leaking the admin id", async () => {
     mockVerifyToken.mockReturnValue(adminPayload());
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) => {
-      if (key === TEST_ADMIN_ID) {
-        return JSON.stringify({ given_name: "Admin", family_name: "User" });
-      }
-      if (key === "admin") {
-        return TEST_ADMIN_ID;
-      }
-      return null;
-    });
+    configStoreMock.getAdminId.mockResolvedValue(TEST_ADMIN_ID);
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_ADMIN_ID
+        ? { id, email: "admin@example.com", given_name: "Admin", family_name: "User", isAdmin: true }
+        : null,
+    );
 
     const res = await request(app)
       .get("/api/getUserProfile")
@@ -132,12 +143,11 @@ describe("GET /api/getUserProfile", () => {
 
   it("reports isAdmin=false for a regular user", async () => {
     mockVerifyToken.mockReturnValue(userPayload());
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) => {
-      if (key === TEST_USER_ID) {
-        return JSON.stringify({ given_name: "Regular", family_name: "User" });
-      }
-      return null;
-    });
+    configStoreMock.getUserById.mockImplementation(async (id: string) =>
+      id === TEST_USER_ID
+        ? { id, email: "jan@example.com", given_name: "Regular", family_name: "User", isAdmin: false }
+        : null,
+    );
 
     const res = await request(app)
       .get("/api/getUserProfile")
@@ -147,9 +157,9 @@ describe("GET /api/getUserProfile", () => {
     expect(res.body.isAdmin).toBe(false);
   });
 
-  it("returns null when JWT is valid but user is not in Redis (deleted)", async () => {
+  it("returns null when JWT is valid but user is not found in configStore (deleted)", async () => {
     mockVerifyToken.mockReturnValue(userPayload());
-    redisMock.hGet.mockResolvedValue(null);
+    configStoreMock.getUserById.mockResolvedValue(null);
 
     const res = await request(app)
       .get("/api/getUserProfile")
@@ -177,10 +187,13 @@ describe("GET /api/logout", () => {
 describe("GET /api/getAllStationsCfg", () => {
   beforeEach(() => {
     mockVerifyToken.mockReturnValue(null);
-    redisMock.hGet.mockResolvedValue(null);
+    configStoreMock.getUserById.mockResolvedValue(null);
+    configStoreMock.getAdminId.mockResolvedValue(null);
+    vi.mocked(allStationsCfg.getStations).mockReturnValue(new Map());
     vi.mocked(allStationsCfg.getPublicStations).mockReturnValue(new Set<string>());
     vi.mocked(allStationsCfg.getStationByID).mockReturnValue(undefined);
     vi.mocked(allStationsCfg.getStationsByUser).mockReturnValue(undefined);
+    vi.mocked(allStationsCfg.getStationsSharedWithEmail).mockReturnValue(undefined);
   });
 
   it("returns empty array when no public stations and not authenticated", async () => {
@@ -209,11 +222,12 @@ describe("GET /api/getAllStationsCfg", () => {
 
   it("does not return owner for public stations when authenticated as a non-owner", async () => {
     mockVerifyToken.mockReturnValue(userPayload()); // user ID is TEST_USER_ID
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) => {
-      if (key === TEST_USER_ID) {
-        return JSON.stringify({ given_name: "Jan", family_name: "Novak" });
-      }
-      return null;
+    configStoreMock.getUserById.mockResolvedValue({
+      id: TEST_USER_ID,
+      email: "jan@example.com",
+      given_name: "Jan",
+      family_name: "Novak",
+      isAdmin: false,
     });
 
     vi.mocked(allStationsCfg.getPublicStations).mockReturnValue(new Set(["station1"]));
@@ -237,11 +251,12 @@ describe("GET /api/getAllStationsCfg", () => {
 
   it("returns owner for public stations when authenticated as the owner", async () => {
     mockVerifyToken.mockReturnValue(userPayload()); // user ID is TEST_USER_ID
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) => {
-      if (key === TEST_USER_ID) {
-        return JSON.stringify({ given_name: "Jan", family_name: "Novak" });
-      }
-      return null;
+    configStoreMock.getUserById.mockResolvedValue({
+      id: TEST_USER_ID,
+      email: "jan@example.com",
+      given_name: "Jan",
+      family_name: "Novak",
+      isAdmin: false,
     });
 
     vi.mocked(allStationsCfg.getPublicStations).mockReturnValue(new Set(["station1"]));
@@ -263,20 +278,18 @@ describe("GET /api/getAllStationsCfg", () => {
     expect(res.body[0].owner).toBe(TEST_USER_ID);
   });
 
-  it("returns owner for public stations when authenticated as admin", async () => {
+  it("returns owner for public stations and includes private stations when authenticated as admin", async () => {
     mockVerifyToken.mockReturnValue(adminPayload()); // user ID is TEST_ADMIN_ID
-    redisMock.hGet.mockImplementation(async (_hash: string, key: string) => {
-      if (key === TEST_ADMIN_ID) {
-        return JSON.stringify({ given_name: "Admin", family_name: "User" });
-      }
-      if (key === "admin") {
-        return TEST_ADMIN_ID;
-      }
-      return null;
+    configStoreMock.getAdminId.mockResolvedValue(TEST_ADMIN_ID);
+    configStoreMock.getUserById.mockResolvedValue({
+      id: TEST_ADMIN_ID,
+      email: "lubo.drobny@gmail.com",
+      given_name: "Admin",
+      family_name: "User",
+      isAdmin: true,
     });
 
-    vi.mocked(allStationsCfg.getPublicStations).mockReturnValue(new Set(["station1"]));
-    vi.mocked(allStationsCfg.getStationByID).mockReturnValue({
+    const pubStation = {
       id: "station1",
       lat: 50.08,
       lon: 14.43,
@@ -284,13 +297,89 @@ describe("GET /api/getAllStationsCfg", () => {
       type: "GoGen Me 3900",
       public: true,
       owner: "some-owner-id",
-    } as any);
+    } as any;
+    const privStation = {
+      id: "priv1",
+      lat: 48.1,
+      lon: 17.1,
+      place: "Private Station",
+      type: "GoGen Me 3900",
+      public: false,
+      owner: "other-user",
+    } as any;
+    const domStation = {
+      id: "dom",
+      lat: 48.25,
+      lon: 17.06,
+      place: "Marianka - dom",
+      type: "Dom",
+      public: false,
+      owner: TEST_ADMIN_ID,
+    } as any;
+
+    vi.mocked(allStationsCfg.getStations).mockReturnValue(
+      new Map([
+        ["station1", pubStation],
+        ["priv1", privStation],
+        ["dom", domStation],
+      ]),
+    );
+    vi.mocked(allStationsCfg.getPublicStations).mockReturnValue(new Set(["station1"]));
+    vi.mocked(allStationsCfg.getStationByID).mockImplementation((id: string) =>
+      id === "station1"
+        ? pubStation
+        : id === "priv1"
+        ? privStation
+        : id === "dom"
+        ? domStation
+        : undefined,
+    );
 
     const res = await request(app)
       .get("/api/getAllStationsCfg")
       .set("Cookie", "jwt=admin-token");
 
     expect(res.status).toBe(200);
+    expect(res.body.map((s: any) => s.id)).toEqual(["station1", "priv1", "dom"]);
     expect(res.body[0].owner).toBe("some-owner-id");
+    // dom appears once with its configured place, not duplicated
+    expect(res.body.filter((s: any) => s.id === "dom")).toHaveLength(1);
+    expect(res.body[2].place).toBe("Marianka - dom");
+  });
+
+  it("includes private stations shared via email in /api/getAllStationsCfg", async () => {
+    mockVerifyToken.mockReturnValue(userPayload());
+    configStoreMock.getUserById.mockResolvedValue({
+      id: TEST_USER_ID,
+      email: "guest@example.com",
+      given_name: "Guest",
+      family_name: "User",
+      isAdmin: false,
+    });
+    vi.mocked(allStationsCfg.getStationsSharedWithEmail).mockImplementation((email: string) =>
+      email === "guest@example.com" ? new Set(["shared-priv"]) : undefined,
+    );
+    vi.mocked(allStationsCfg.getStationByID).mockImplementation((id: string) =>
+      id === "shared-priv"
+        ? ({
+            id: "shared-priv",
+            lat: 48.2,
+            lon: 17.0,
+            place: "Family Station",
+            type: "GoGen Me 3900",
+            public: false,
+            owner: "other-owner",
+          } as any)
+        : undefined,
+    );
+
+    const res = await request(app)
+      .get("/api/getAllStationsCfg")
+      .set("Cookie", "jwt=valid-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].id).toBe("shared-priv");
+    expect(res.body[0].owner).toBeUndefined();
   });
 });
