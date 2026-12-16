@@ -110,14 +110,6 @@ const DomRoomsUpDown = observer(({ appContext }: Props) => {
         </div>
       </div>
 
-      {/* Column Legends (Desktop) */}
-      <div className="hidden md:flex flex-row text-[11px] font-semibold uppercase tracking-wider text-light/40 px-3 py-1 border-b border-white/5">
-        <div className="basis-1/4 text-center">{t("dom.colAir")}</div>
-        <div className="basis-1/4 text-center">{t("dom.colFloor")}</div>
-        <div className="basis-1/4 text-center">{t("dom.colTarget")}</div>
-        <div className="basis-1/4 text-center">{t("dom.colActive")}</div>
-      </div>
-
       {/* Content Rendering */}
       {mode === "all" && (
         <div className="flex flex-col gap-4">

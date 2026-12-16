@@ -41,14 +41,22 @@ const HomePage = observer(({ appContext }: Props) => {
       <div className="flex flex-col gap-5 relative z-0">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {(showStation || showDom) && (
-            <div className="w-full lg:col-span-5 xl:col-span-4 flex flex-col lg:sticky lg:top-4 lg:self-start">
+            <div
+              className={`w-full flex flex-col lg:sticky lg:top-4 lg:self-start ${
+                showDom ? "lg:col-span-5 xl:col-span-5" : "lg:col-span-5 xl:col-span-4"
+              }`}
+            >
               {showStation && (
                 <Station appContext={appContext} className="h-full" />
               )}
               {showDom && <Dom appContext={appContext} className="h-full" />}
             </div>
           )}
-          <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-5 min-w-0 w-full">
+          <div
+            className={`flex flex-col gap-5 min-w-0 w-full ${
+              showDom ? "lg:col-span-7 xl:col-span-7" : "lg:col-span-7 xl:col-span-8"
+            }`}
+          >
             {showForecast && (
               <Forecast appContext={appContext} className="h-full" />
             )}

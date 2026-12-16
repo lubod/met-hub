@@ -59,33 +59,33 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
       </div>
 
       {/* Main Executive Summary Tiles */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 gap-3">
         {/* 1. Live Active Power */}
         <div
-          className={`p-3 rounded-xl border flex flex-col justify-between transition-all ${
+          className={`min-w-0 p-3.5 rounded-xl border flex flex-col justify-between transition-all ${
             isHeating && !isOld
               ? "bg-gradient-to-br from-[#e07856]/15 via-[#e07856]/5 to-transparent border-[#e07856]/40 shadow-sm shadow-[#e07856]/10"
               : "bg-white/[0.02] border-white/5"
           }`}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
               {t("dom.activeLoad")}
             </span>
             {isHeating && !isOld && (
-              <span className="w-2 h-2 rounded-full bg-orange shadow-[0_0_8px_#e07856]" />
+              <span className="w-2 h-2 shrink-0 rounded-full bg-orange shadow-[0_0_8px_#e07856]" />
             )}
           </div>
-          <div className="my-1">
+          <div className="my-1.5">
             <span
-              className={`text-xl md:text-2xl font-bold tabular-nums ${
+              className={`text-xl md:text-2xl font-bold tabular-nums whitespace-nowrap ${
                 isHeating && !isOld ? "text-orange" : "text-white/80"
               }`}
             >
               {isOld ? "-" : `${activePowerKw.toFixed(2)} kW`}
             </span>
           </div>
-          <span className="text-[10px] text-light/50 truncate">
+          <span className="text-[11px] text-light/55 leading-snug">
             {isOld
               ? t("dom.staleData")
               : t("dom.circuitsActive", {
@@ -96,12 +96,12 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
         </div>
 
         {/* 2. Today's / Interval Energy Consumption */}
-        <div className="p-3 rounded-xl border bg-white/[0.02] border-white/5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
+        <div className="min-w-0 p-3.5 rounded-xl border bg-white/[0.02] border-white/5 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
               {t("dom.consumption")}
             </span>
-            <span className="text-[10px] text-cyan font-semibold uppercase">
+            <span className="text-[10px] text-cyan font-semibold uppercase shrink-0">
               {currentInterval === "today"
                 ? t("dom.today")
                 : currentInterval === "yesterday"
@@ -115,13 +115,13 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
                 : currentInterval}
             </span>
           </div>
-          <div className="my-1">
-            <span className="text-xl md:text-2xl font-bold text-cyan tabular-nums">
+          <div className="my-1.5">
+            <span className="text-xl md:text-2xl font-bold text-cyan tabular-nums whitespace-nowrap">
               {intervalStats != null ? `${intervalStats.totalKWh.toFixed(1)}` : "-"}
               <span className="text-xs font-normal ml-1 text-cyan/70">kWh</span>
             </span>
           </div>
-          <span className="text-[10px] text-light/50 truncate">
+          <span className="text-[11px] text-light/55 leading-snug">
             {intervalStats != null
               ? t("dom.runtime", { time: formatRuntime(intervalStats.totalRuntimeMinutes) })
               : t("dom.heatingRuntime")}
@@ -140,28 +140,28 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
             }
           }}
           title={t("dom.openTariffChart")}
-          className="p-3 rounded-xl border bg-white/[0.02] hover:bg-white/[0.04] border-white/5 flex flex-col justify-between cursor-pointer transition-colors"
+          className="min-w-0 p-3.5 rounded-xl border bg-white/[0.02] hover:bg-white/[0.04] border-white/5 flex flex-col justify-between cursor-pointer transition-colors"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
               {t("dom.electricityRate")}
             </span>
-            <span>⚡</span>
+            <span className="shrink-0">⚡</span>
           </div>
-          <div className="my-1 flex items-center gap-1.5">
+          <div className="my-1.5 flex items-center gap-1.5">
             <span
-              className={`px-2 py-0.5 rounded-md text-xs font-bold ${
+              className={`px-2 py-0.5 rounded-md text-xs font-bold whitespace-nowrap ${
                 isLowTarif
-                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                  ? "bg-green/15 text-green border border-green/35"
                   : isHighTarif
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                  ? "bg-yellow/15 text-yellow border border-yellow/35"
                   : "bg-white/10 text-light/60 border border-white/15"
               }`}
             >
               {isLowTarif ? t("dom.ntLow") : isHighTarif ? t("dom.vtHigh") : "-"}
             </span>
           </div>
-          <span className="text-[10px] text-light/50 truncate">
+          <span className="text-[11px] text-light/55 leading-snug">
             {isLowTarif
               ? t("dom.cheaperRate")
               : isHighTarif
@@ -171,24 +171,24 @@ const DomEnergyOverview = observer(({ appContext }: Props) => {
         </div>
 
         {/* 4. Total Capacity & Area */}
-        <div className="p-3 rounded-xl border bg-white/[0.02] border-white/5 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
+        <div className="min-w-0 p-3.5 rounded-xl border bg-white/[0.02] border-white/5 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-wider text-light/60">
               {t("dom.heatedArea")}
             </span>
-            <span>🏠</span>
+            <span className="shrink-0">🏠</span>
           </div>
-          <div className="my-1 flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-xl md:text-2xl font-bold text-white/90 tabular-nums">
+          <div className="my-1.5 flex items-baseline gap-1.5 flex-wrap">
+            <span className="text-xl md:text-2xl font-bold text-white/90 tabular-nums whitespace-nowrap">
               {totalHeatedAreaM2}
               <span className="text-xs font-normal ml-1 text-light/60">m²</span>
             </span>
-            <span className="text-[11px] text-light/45 font-normal">
+            <span className="text-[11px] text-light/45 font-normal whitespace-nowrap">
               {t("dom.totalArea", { area: totalAreaM2 })}
             </span>
           </div>
           <span
-            className="text-[10px] text-light/50 truncate"
+            className="text-[11px] text-light/55 leading-snug"
             title={t("dom.capacityTooltip", {
               kw: totalCapacityKw.toFixed(2),
               watts: Math.round(totalCapacityKw * 1000),
