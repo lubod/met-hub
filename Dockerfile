@@ -3,8 +3,9 @@ WORKDIR /app
 # esbuild bundles are standalone (externals: pg-native only, an optional peer
 # of pg) — no runtime npm install needed.
 COPY esdist/be/main.js /app/
-COPY esdist/fe/* /app/html/
-COPY public/* /app/html/
+COPY esdist/fe/ /app/html/
+COPY public/ /app/html/
+COPY public/icons/svg/ /app/html/svg/
 COPY client/index.html /app/html/
 RUN ln -sf /app/html/ /app/html/callback && \
     addgroup -S appgroup && adduser -S appuser -G appgroup && \
@@ -25,8 +26,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 CMD ["node", "/app/store.js"]
 
 FROM nginx:alpine AS met-hub-nginx
-COPY esdist/fe/* /usr/share/nginx/html/
-COPY public/* /usr/share/nginx/html/
+ARG NGINX_CONF=default.conf
+COPY esdist/fe/ /usr/share/nginx/html/
+COPY public/ /usr/share/nginx/html/
+COPY public/icons/svg/ /usr/share/nginx/html/svg/
 COPY client/index.html /usr/share/nginx/html/
-COPY default-local.conf /etc/nginx/conf.d/default.conf
+COPY ${NGINX_CONF} /etc/nginx/conf.d/default.conf
 RUN ln -sf /usr/share/nginx/html/ /usr/share/nginx/html/callback

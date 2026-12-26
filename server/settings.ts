@@ -68,14 +68,81 @@ function envDefaults(): AppSettings {
 
 let current: AppSettings = envDefaults();
 let initialized = false;
+let settingsSub: ReturnType<typeof redisClient.duplicate> | null = null;
+let reloadTimer: NodeJS.Timeout | null = null;
 
-type Section = keyof AppSettings;
-const SECTIONS: Section[] = ["mqtt", "retention", "bridge"];
+export type Section = keyof AppSettings;
+export const SECTIONS: readonly Section[] = ["mqtt", "retention", "bridge"] as const;
+
+function isBlockedHost(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (host.includes(":")) {
+    if (
+      host === "::1" ||
+      host === "::" ||
+      host.startsWith("fe80:") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("::ffff:")
+    ) {
+      return true;
+    }
+  }
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function validateHttpsPublicUrl(raw: unknown, fieldName: string): void {
+  if (typeof raw !== "string") {
+    throw new AppError(400, `${fieldName} must be an https URL`);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new AppError(400, `${fieldName} must be an https URL`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new AppError(400, `${fieldName} must be an https URL`);
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    throw new AppError(400, `${fieldName} must not contain credentials`);
+  }
+  if (isBlockedHost(parsed.hostname)) {
+    throw new AppError(400, `${fieldName} must target a public https host`);
+  }
+}
 
 export function validateSection(
   section: Section,
   value: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (!SECTIONS.includes(section)) {
+    throw new AppError(400, `Unknown settings section: ${String(section)}`);
+  }
   if (section === "mqtt") {
     if (typeof value.enabled !== "boolean") throw new AppError(400, "mqtt.enabled must be boolean");
     if (typeof value.haDiscovery !== "boolean") throw new AppError(400, "mqtt.haDiscovery must be boolean");
@@ -103,8 +170,7 @@ export function validateSection(
     if (typeof value.forwardUpstream !== "boolean")
       throw new AppError(400, "bridge.forwardUpstream must be boolean");
     for (const key of ["upstreamWuUrl", "upstreamEcowittUrl"] as const) {
-      if (typeof value[key] !== "string" || !/^https:\/\/[\w.-]+/.test(value[key]))
-        throw new AppError(400, `${key} must be an https URL`);
+      validateHttpsPublicUrl(value[key], key);
     }
     if (value.ownerId != null && typeof value.ownerId !== "string")
       throw new AppError(400, "bridge.ownerId must be a string");
@@ -152,6 +218,7 @@ export async function initSettings(): Promise<void> {
   initialized = true;
 
   const sub = redisClient.duplicate();
+  settingsSub = sub;
   sub.on?.("error", (err) => console.error("settings: Redis pub/sub error:", err));
   await sub.connect();
   await sub.subscribe(SETTINGS_CHANGED, () => {
@@ -159,7 +226,23 @@ export async function initSettings(): Promise<void> {
     reload();
   });
   // Pub/sub can drop messages around reconnects — poll as a bounded fallback.
-  setInterval(() => reload(), 60_000).unref();
+  reloadTimer = setInterval(() => reload(), 60_000);
+  reloadTimer.unref();
+}
+
+export async function shutdownSettings(): Promise<void> {
+  if (reloadTimer) {
+    clearInterval(reloadTimer);
+    reloadTimer = null;
+  }
+  if (settingsSub) {
+    try {
+      await settingsSub.disconnect();
+    } catch (err) {
+      console.error("settings: error disconnecting pub/sub:", err);
+    }
+    settingsSub = null;
+  }
 }
 
 export function getSettings(): AppSettings {

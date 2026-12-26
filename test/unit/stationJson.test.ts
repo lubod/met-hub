@@ -56,4 +56,15 @@ describe("StationJson.decodeData", () => {
     expect(decoded.dewpt).not.toBeNull();
     expect(decoded.feelslike).not.toBeNull();
   });
+
+  it("parses ISO-8601 timestamps and computes feelslike even when windspeed is omitted", () => {
+    const payload = {
+      timestamp: "2024-06-15T12:00:00Z",
+      temp: 24.0,
+      humidity: 55,
+    };
+    const { decoded } = station.decodeData(payload, "Test");
+    expect(decoded.timestamp.toISOString()).toBe("2024-06-15T12:00:00.000Z");
+    expect(decoded.feelslike).not.toBeNull();
+  });
 });

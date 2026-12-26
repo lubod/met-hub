@@ -59,7 +59,9 @@ export default class ForecastCtrl {
     } catch (e) {
       console.error(e);
     } finally {
-      this.forecastData.setLoading(false);
+      if (this.forecastData.station === station) {
+        this.forecastData.setLoading(false);
+      }
     }
   }
 

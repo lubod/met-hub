@@ -144,12 +144,12 @@ const ForecastChartTemp = observer(
               stroke={MY_COLORS.orange}
               strokeWidth={2}
               fillOpacity={1}
-              fill="url(#colorUv)"
+              fill="url(#forecastTempGrad)"
               isAnimationActive={false}
               yAxisId="temperature"
             />
             <defs>
-              <linearGradient id="colorUv" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="forecastTempGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop
                   offset="5%"
                   stopColor={MY_COLORS.orange}

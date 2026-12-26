@@ -65,13 +65,13 @@ describe("StationWU.decodeData — GoGen payload unit conversions", () => {
 
   it("converts wind speed from mph to km/h", () => {
     const { decoded } = station.decodeData(baseRaw, "Test");
-    // 6.25 * 1.6 = 10.0
-    expect(decoded.windspeed).toBe(10.0);
+    // 6.25 * 1.609344 = 10.0584 -> 10.1
+    expect(decoded.windspeed).toBe(10.1);
   });
 
   it("converts wind gust from mph to km/h", () => {
     const { decoded } = station.decodeData(baseRaw, "Test");
-    expect(decoded.windgust).toBe(20.0);
+    expect(decoded.windgust).toBe(20.1);
   });
 
   it("converts daily rain from inches to mm", () => {

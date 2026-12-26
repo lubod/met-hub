@@ -14,8 +14,8 @@ type RoomProps = {
   off?: boolean | null;
   low?: boolean | null;
   room: string;
-  airTrend?: Array<number>;
-  floorTrend?: Array<number>;
+  airTrend?: Array<number | null>;
+  floorTrend?: Array<number | null>;
   onClickAir?: any;
   onClickFloor?: any;
   old: boolean;

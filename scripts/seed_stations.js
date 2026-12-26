@@ -45,30 +45,44 @@ const stations = [
 ];
 
 async function seed() {
-  // 1. Redis
-  const redisClient = createClient({ url: "redis://localhost:6380" });
-  await redisClient.connect();
-  console.log("Connected to Redis at localhost:6380");
-
-  for (const station of stations) {
-    await redisClient.hSet("ALL_STATIONS_CFG", station.id, JSON.stringify(station));
-    console.log(`✓ Seeded station in Redis: ${station.id} (${station.place}) [${station.type}]`);
-  }
-
-  const count = await redisClient.hLen("ALL_STATIONS_CFG");
-  console.log(`Total stations in Redis ALL_STATIONS_CFG: ${count}`);
-  await redisClient.disconnect();
-
-  // 2. Postgres
+  // 1. Postgres
   const pool = new Pool({
-    host: "localhost",
-    port: 15432,
-    database: "postgres",
-    user: "postgres"
+    host: process.env.PG_HOST || "localhost",
+    port: parseInt(process.env.PG_PORT || "", 10) || 15432,
+    database: process.env.PG_DB || "postgres",
+    user: process.env.PG_USER || "postgres",
+    password: process.env.PG_PASSWORD || "postgres",
   });
 
   const client = await pool.connect();
-  console.log("Connected to PostgreSQL at localhost:15432");
+  console.log("Connected to PostgreSQL");
+
+  const redisClient = createClient({ url: process.env.REDIS_URL || "redis://localhost:6380" });
+  await redisClient.connect();
+  console.log("Connected to Redis");
+
+  for (const station of stations) {
+    // eslint-disable-next-line no-await-in-loop
+    await client.query(
+      `INSERT INTO public.stations (id, owner_id, place, type, lat, lon, passkey, is_public)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET
+         owner_id = EXCLUDED.owner_id,
+         place = EXCLUDED.place,
+         type = EXCLUDED.type,
+         lat = EXCLUDED.lat,
+         lon = EXCLUDED.lon,
+         passkey = EXCLUDED.passkey,
+         is_public = EXCLUDED.is_public,
+         updated_at = now()`,
+      [station.id, station.owner, station.place, station.type, station.lat, station.lon, station.passkey, station.public],
+    );
+    // eslint-disable-next-line no-await-in-loop
+    await redisClient.publish("STATIONS_CFG_CHANGED", station.id);
+    console.log(`✓ Seeded station in PostgreSQL: ${station.id} (${station.place}) [${station.type}]`);
+  }
+
+  await redisClient.disconnect();
 
   const now = Date.now();
   const stepMs = 5 * 60 * 1000; // 5 minute steps

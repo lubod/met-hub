@@ -177,4 +177,15 @@ describe("Store Service Unit Tests", () => {
     );
     expect(redisMock.xDel).toHaveBeenCalledWith("toStore", ["msg-123"]);
   });
+
+  it("classifies transient DB errors accurately for retry instead of DLQ", async () => {
+    const { isTransientDbError } = await import("../../server/store");
+    expect(isTransientDbError({ code: "ECONNREFUSED" })).toBe(true);
+    expect(isTransientDbError({ code: "57P01" })).toBe(true);
+    expect(
+      isTransientDbError(new Error("Connection terminated unexpectedly")),
+    ).toBe(true);
+    expect(isTransientDbError(new Error("DB write failed"))).toBe(false);
+    expect(isTransientDbError({ code: "22P02" })).toBe(false);
+  });
 });

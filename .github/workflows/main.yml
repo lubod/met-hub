@@ -31,11 +31,10 @@ jobs:
           node-version: "24.x"
           cache: "npm"
       - run: npm install --legacy-peer-deps
-      - run: npx tailwindcss -o esdist/fe/tailwind.css
       - run: NODE_OPTIONS="--max-old-space-size=4096" node esbuild.mjs
 
       - name: Run ESLint
-        run: npm run lint
+        run: npm run lint:check
       - name: Run Typecheck
         run: npx tsc --noEmit
       - name: Run unit and API tests

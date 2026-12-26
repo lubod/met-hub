@@ -13,7 +13,8 @@
     "test:watch": "vitest test/unit test/api",
     "build": "node esbuild.mjs",
     "builddev": "node esbuild.mjs",
-    "lint": "ESLINT_USE_FLAT_CONFIG=false eslint . --ext .ts --ext .tsx --fix"
+    "lint": "ESLINT_USE_FLAT_CONFIG=false eslint . --ext .ts --ext .tsx --fix",
+    "lint:check": "ESLINT_USE_FLAT_CONFIG=false eslint . --ext .ts --ext .tsx"
   },
   "engines": {
     "node": ">=24.0.0"

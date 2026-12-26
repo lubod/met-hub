@@ -147,15 +147,24 @@ describe("POST /api/googleLogin", () => {
     expect(configStoreMock.upsertUser).not.toHaveBeenCalled();
   });
 
-  it("does not leak verification errors to the client", async () => {
+  it("returns 400 when token is missing or empty", async () => {
+    const resMissing = await request(app).post("/api/googleLogin").send({});
+    expect(resMissing.status).toBe(400);
+
+    const resEmpty = await request(app).post("/api/googleLogin").send({ token: "   " });
+    expect(resEmpty.status).toBe(400);
+    expect(googleMock.verifyIdToken).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 and does not leak verification errors to the client", async () => {
     googleMock.verifyIdToken.mockRejectedValue(new Error("Token used too late"));
 
     const res = await request(app)
       .post("/api/googleLogin")
       .send({ token: "expired-token" });
 
-    expect(res.status).toBe(500);
-    expect(res.body.msg).toBe("Internal Server Error");
+    expect(res.status).toBe(401);
+    expect(res.body.msg).toBe("Invalid Google token");
     expect(JSON.stringify(res.body)).not.toContain("too late");
   });
 });

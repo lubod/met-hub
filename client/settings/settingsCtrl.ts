@@ -8,7 +8,11 @@ export default class SettingsCtrl {
   }
 
   async load(): Promise<void> {
-    await this.data.load();
+    this.data.load();
+  }
+
+  reset(): void {
+    this.data.reset();
   }
 
   async save(section: "mqtt" | "retention" | "bridge"): Promise<boolean> {
@@ -50,9 +54,11 @@ export default class SettingsCtrl {
       const res = await fetch("/api/settings/retention/run", { method: "POST" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const report = await res.json();
-      this.data.report = `${report.totalDeleted} rows removed in ${
-        Math.round(report.durationMs / 100) / 10
-      } s${report.partial ? " (partial — duration cap)" : ""}`;
+      this.data.setReport(
+        `${report.totalDeleted} rows removed in ${
+          Math.round(report.durationMs / 100) / 10
+        } s${report.partial ? " (partial — duration cap)" : ""}`,
+      );
       await this.load();
     } catch (err) {
       this.data.setError(err instanceof Error ? err.message : String(err));
@@ -79,7 +85,11 @@ export default class SettingsCtrl {
     this.data.setSaving("creds");
     this.data.setError("");
     try {
-      await fetch("/api/mqtt/credentials", { method: "DELETE" });
+      const res = await fetch("/api/mqtt/credentials", { method: "DELETE" });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.msg || `HTTP ${res.status}`);
+      }
       this.data.clearCreds();
     } catch (err) {
       this.data.setError(err instanceof Error ? err.message : String(err));

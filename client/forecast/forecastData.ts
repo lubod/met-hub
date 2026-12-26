@@ -347,6 +347,7 @@ export default class ForecastData implements IForecastData {
       step: observable,
       offset1h: observable,
       offset6h: observable,
+      rows: observable,
       setForecast: action,
       setAstronomicalData: action,
       setStation: action,
@@ -379,6 +380,12 @@ export default class ForecastData implements IForecastData {
   }
 
   setAstronomicalData(astronomicalData: any) {
+    if (
+      !astronomicalData?.properties?.sunrise?.time ||
+      !astronomicalData?.properties?.sunset?.time
+    ) {
+      return;
+    }
     this.astronomicalData = astronomicalData;
     this.sunrise = new Date(astronomicalData.properties.sunrise.time);
     this.sunset = new Date(astronomicalData.properties.sunset.time);
@@ -406,8 +413,10 @@ export default class ForecastData implements IForecastData {
       rowWeights.set(row, weight);
     }
 
-    if (this.rows.length >= 6) {
-      const uptoFirst6 = 6 - (this.rows[0].timestamp.getUTCHours() % 6);
+    const firstHourRem =
+      this.rows.length > 0 ? this.rows[0].timestamp.getUTCHours() % 6 : 0;
+    if (this.rows.length >= 6 && firstHourRem !== 0) {
+      const uptoFirst6 = 6 - firstHourRem;
       for (let rowIndex = 0; rowIndex < uptoFirst6; rowIndex += 1) {
         precipitation_amount_uptoFirst6 += this.rows[rowIndex]?.precipitation_amount_1h ?? 0;
       }
@@ -488,7 +497,7 @@ export default class ForecastData implements IForecastData {
               row.symbol_code_6h,
               row.air_temperature_min_6h,
               row.air_temperature_max_6h,
-              isFirstRowOfFirstDay
+              isFirstRowOfFirstDay && firstHourRem !== 0
                 ? precipitation_amount_uptoFirst6
                 : row.precipitation_amount_6h,
               row.wind_speed,
@@ -520,6 +529,9 @@ export default class ForecastData implements IForecastData {
   }
 
   setForecast(newForecast: any) {
+    if (!Array.isArray(newForecast?.properties?.timeseries)) {
+      return;
+    }
     this.days = new Map<string, ForecastDay>();
     this.forecast_1h = [];
     this.forecast_6h = [];

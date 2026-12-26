@@ -178,7 +178,7 @@ const StationOut = observer(({ appContext }: Props) => {
       <div
         role="button"
         tabIndex={0}
-        className="metric-card w-full flex flex-col justify-between p-3.5 cursor-pointer bg-white/[0.02] border border-white/[0.06] rounded-xl hover:border-emerald-500/30 transition-all"
+        className="metric-card w-full flex flex-col justify-between p-3.5 cursor-pointer bg-white/[0.02] border border-white/[0.06] rounded-xl hover:border-green/30 transition-all"
         onClick={() => appContext.setMeasurementAndLoad(STATION_MEASUREMENTS_DESC.ET0)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {

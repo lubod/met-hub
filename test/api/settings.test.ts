@@ -212,6 +212,15 @@ describe("Settings API (admin-only)", () => {
     expect(res.body.settings.retention.enabled).toBe(false);
   });
 
+  it("rejects unknown settings sections with 400", async () => {
+    authed();
+    const res = await request(app)
+      .put("/api/settings/unknown")
+      .set("Cookie", "jwt=admin-token")
+      .send({ foo: "bar" });
+    expect(res.status).toBe(400);
+  });
+
 
 
 });

@@ -170,17 +170,26 @@ describe("GET /api/getUserProfile", () => {
   });
 });
 
-describe("GET /api/logout", () => {
-  it("clears the JWT cookie and returns 200", async () => {
+describe("POST /api/logout", () => {
+  it("clears the JWT cookie with matching attributes and returns 200", async () => {
     const res = await request(app)
-      .get("/api/logout")
+      .post("/api/logout")
       .set("Cookie", "jwt=some-token");
 
     expect(res.status).toBe(200);
     const setCookie = res.headers["set-cookie"] as string[] | string | undefined;
     const cookieStr = Array.isArray(setCookie) ? setCookie.join(";") : (setCookie ?? "");
     expect(cookieStr).toMatch(/jwt/);
+    expect(cookieStr).toMatch(/HttpOnly/i);
+    expect(cookieStr).toMatch(/SameSite=Lax/i);
     expect(cookieStr).toMatch(/Expires=Thu, 01 Jan 1970|Max-Age=0/i);
+  });
+
+  it("rejects GET /api/logout", async () => {
+    const res = await request(app)
+      .get("/api/logout")
+      .set("Cookie", "jwt=some-token");
+    expect(res.status).toBe(404);
   });
 });
 

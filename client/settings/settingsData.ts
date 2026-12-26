@@ -94,6 +94,10 @@ class SettingsData {
       stationsLoading: observable,
       stationError: observable,
       load: action,
+      setLoading: action,
+      setLoaded: action,
+      setRuntime: action,
+      setReport: action,
       setMqtt: action,
       setRetention: action,
       setBridge: action,
@@ -106,19 +110,20 @@ class SettingsData {
       setStationError: action,
       updateManagedStation: action,
       removeManagedStation: action,
+      reset: action,
     });
   }
 
   load(): void {
-    this.loading = true;
-    this.error = "";
+    this.setLoading(true);
+    this.setError("");
     fetch("/api/settings", {
       headers: { "Content-Type": "application/json" },
     })
       .then(async (res) => {
         if (res.status === 403) {
           // Non-admin: admin sections render as read-only placeholders.
-          this.loaded = true;
+          this.setLoaded(true);
           return;
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -126,15 +131,53 @@ class SettingsData {
         this.setMqtt(json.settings.mqtt);
         this.setRetention(json.settings.retention);
         this.setBridge(json.settings.bridge);
-        this.runtime = json.runtime;
-        this.loaded = true;
+        this.setRuntime(json.runtime);
+        this.setLoaded(true);
       })
       .catch((err) => {
-        this.error = err instanceof Error ? err.message : String(err);
+        this.setError(err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
-        this.loading = false;
+        this.setLoading(false);
       });
+  }
+
+  setLoading(loading: boolean): void {
+    this.loading = loading;
+  }
+
+  setLoaded(loaded: boolean): void {
+    this.loaded = loaded;
+  }
+
+  setRuntime(runtime: RuntimeInfo): void {
+    this.runtime = runtime;
+  }
+
+  setReport(report: string): void {
+    this.report = report;
+  }
+
+  reset(): void {
+    this.loading = false;
+    this.loaded = false;
+    this.saving = null;
+    this.error = "";
+    this.mqtt = { enabled: false, haDiscovery: true, topicBase: "methub" };
+    this.retention = { enabled: false, days: 730, hour: 3 };
+    this.bridge = {
+      autoClaim: false,
+      autoClaimMaxPerDay: 5,
+      forwardUpstream: false,
+      upstreamWuUrl: "",
+      upstreamEcowittUrl: "",
+    };
+    this.runtime = { mqttClients: 0, retentionLastRun: null };
+    this.report = "";
+    this.creds = null;
+    this.stations = [];
+    this.stationsLoading = false;
+    this.stationError = "";
   }
 
   setMqtt(value: MqttSettings): void {

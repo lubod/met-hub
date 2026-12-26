@@ -17,10 +17,10 @@ graph TD
 
 - **Frontend**: Single Page Application built with React, styled using vanilla CSS, and managed by MobX controllers.
 - **Backend (Express API)**: Coordinates user authentication, meteorological configuration registries, and serves raw/aggregated telemetry.
-- **Aggregator**: Aggregates raw minute streams into 2-minute clean database rows.
+- **Aggregator**: Aggregates raw minute streams into 1-minute clean database rows.
 - **Store Consumer**: Parses incoming messages from Redis stream queues and writes them into PostgreSQL tables.
-- **Database (PostgreSQL)**: Stores historical telemetry for stations.
-- **Cache (Redis)**: Caches MET.no forecasts, astronomical sunrise/sunset data, and maintains active raw minute streams.
+- **Database (PostgreSQL)**: Stores historical telemetry as well as users, stations, shared access ACLs, settings, and MQTT credentials.
+- **Cache (Redis)**: Caches MET.no forecasts, astronomical sunrise/sunset data, maintains active raw minute streams, and broadcasts config/settings pub/sub notifications.
 
 ## 2. Environment Configurations
 
@@ -71,9 +71,8 @@ docker compose -f docker-compose-local.yml up -d --build
 
 The dashboard will be available at `http://localhost:8089`. Services
 restart automatically (`unless-stopped`) and wait for Redis readiness.
-After (re)seeding station config in Redis, restart `met-hub` and
-`met-hub-store` (the store process hot-reloads only stations added
-through the API).
+Station config changes made through the UI or scripts that publish
+`STATIONS_CFG_CHANGED` hot-reload into both `met-hub` and `met-hub-store`.
 
 ### Step 4: Ingest Test Data
 
@@ -114,14 +113,16 @@ to the environment variables below until first saved.
 Signed-in users can add stations via the header menu (**Add new
 station**). Rules enforced by `POST /api/addStation`:
 
-- passkey: at least 12 characters, `"dummy"` reserved
+- passkey: required for all station types, at least 12 characters, `"dummy"` reserved
 - max 3 stations per user
 - station IDs are random 8-char hex; the PostgreSQL table is created
   automatically and the config is hot-reloaded into the store service
 
-New stations appear in the selector immediately after creation. There
-is currently no delete/toggle endpoint — edit `ALL_STATIONS_CFG` in
-Redis and restart the services if needed.
+New stations appear in the selector immediately after creation. Station
+owners (and admins) can rename stations, toggle public/private visibility,
+manage shared-access email ACLs (live/history permissions), and delete
+stations from the **Settings** page (historical telemetry tables remain
+preserved in PostgreSQL).
 
 The Dom (smart-home) station is built in: it appears in the selector
 only for the account matching `DOM_ACCESS_EMAIL` in
@@ -131,7 +132,8 @@ only for the account matching `DOM_ACCESS_EMAIL` in
 
 - **Linting**:
   ```bash
-  npm run lint
+  npm run lint:check   # check only (used in CI)
+  npm run lint         # auto-fix
   ```
 - **TypeScript Typechecking**:
   ```bash
@@ -178,9 +180,11 @@ Notes for the prod host:
   custom names (`light`, `dark`, `blue`, `cyan`, …) or arbitrary
   values like `bg-[#e2e8f0]`; standard-palette classes silently
   compile to nothing.
-- Station config lives in the Redis hash `ALL_STATIONS_CFG`; the web
-  and store processes load it at boot, and the store hot-reloads on
-  the `STATIONS_CFG_CHANGED` pub/sub channel.
+- Station config, users, shared-access ACLs, settings, and MQTT credentials
+  live in PostgreSQL (`public.stations`, `public.users`, `public.station_access`,
+  `public.settings`, `public.mqtt_credentials`). The web and store processes
+  load config at boot and hot-reload on the Redis `STATIONS_CFG_CHANGED`
+  pub/sub channel.
 - Raw samples are aggregated once per minute; the raw window is
   consumed atomically (Lua), aggregated minutes flow through the
   `toStore` stream into PostgreSQL, and failures land in

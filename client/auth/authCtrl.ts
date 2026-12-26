@@ -17,6 +17,7 @@ export default class AuthCtrl {
   checkAuth() {
     if (this.authData.expiresAt !== null && Date.now() > this.authData.expiresAt) {
       this.authData.cancelAuth();
+      this.appContext.settingsCtrl.reset();
     }
   }
 
@@ -48,12 +49,16 @@ export default class AuthCtrl {
         );
       } else {
         this.authData.cancelAuth();
+        this.appContext.settingsCtrl.reset();
         this.appContext.fetchCfg();
+        this.appContext.reconnectEvents();
       }
     } catch (e) {
       console.error("fetchProfile failed:", e);
       this.authData.cancelAuth();
+      this.appContext.settingsCtrl.reset();
       this.appContext.fetchCfg();
+      this.appContext.reconnectEvents();
     }
   }
 
@@ -81,8 +86,9 @@ export default class AuthCtrl {
 
   async logout() {
     this.authData.cancelAuth();
+    this.appContext.settingsCtrl.reset();
     try {
-      await fetch("/api/logout", {});
+      await fetch("/api/logout", { method: "POST" });
     } catch (e) {
       console.error("logout request failed:", e);
     } finally {

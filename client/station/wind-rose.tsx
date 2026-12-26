@@ -77,6 +77,7 @@ const WindRose = observer(({ appContext }: Props) => {
   const dailyGust = appContext.cCtrl.stationData.data.maxdailygust;
   const { color } = STATION_MEASUREMENTS_DESC.WINDDIR;
   const old = appContext.cCtrl.stationData.oldData;
+  const activeDir = old ? null : dir;
 
   const width = 210;
   const height = width;
@@ -101,7 +102,7 @@ const WindRose = observer(({ appContext }: Props) => {
     }
   });
 
-  const cardinal = getCardinal(dir);
+  const cardinal = getCardinal(activeDir);
   const axisLabels = compassAxisLabels[i18n.lang] ?? compassAxisLabels.en;
 
   return (
@@ -112,8 +113,8 @@ const WindRose = observer(({ appContext }: Props) => {
           role="button"
           tabIndex={0}
           title={
-            dir != null
-              ? t("wind.fromTooltip", { cardinal, deg: Math.round(dir) })
+            activeDir != null
+              ? t("wind.fromTooltip", { cardinal, deg: Math.round(activeDir) })
               : undefined
           }
           className="w-full max-w-[210px] aspect-square relative select-none transition-transform hover:scale-[1.02] cursor-pointer"
@@ -217,8 +218,8 @@ const WindRose = observer(({ appContext }: Props) => {
             )}
 
             {/* Active Wind Direction Arrow: narrow triangle from rim toward center (wind flow direction) */}
-            {dir != null && (
-              <g transform={`rotate(${dir} ${center} ${center})`} filter="url(#wind-glow)">
+            {activeDir != null && (
+              <g transform={`rotate(${activeDir} ${center} ${center})`} filter="url(#wind-glow)">
                 <polygon
                   points={`${center - 5},${center - radius + 4} ${center + 5},${center - radius + 4} ${center},${center - 28}`}
                   fill={color}
@@ -256,7 +257,7 @@ const WindRose = observer(({ appContext }: Props) => {
               textAnchor="middle"
               fill="rgba(232, 230, 227, 0.6)"
             >
-              {dir != null ? `${Math.round(dir)}°` : "–"}
+              {activeDir != null ? `${Math.round(activeDir)}°` : "–"}
             </text>
 
             {/* Cardinal Labels on Perimeter */}

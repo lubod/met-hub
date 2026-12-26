@@ -45,6 +45,13 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
   const totalHeatedM2 = domData.totalHeatedAreaM2;
   const avgHeatedDensity =
     totalHeatedM2 > 0 ? Math.round((totalKw * 1000) / totalHeatedM2) : 0;
+  let foilsKw = 0;
+  let matsKw = 0;
+  for (const [roomId, info] of Object.entries(DOM_ROOM_HEATING_DEFAULTS)) {
+    const val = formPowers[roomId] ?? info.defaultPowerKw;
+    if (info.heatingType === "foil") foilsKw += val || 0;
+    else matsKw += val || 0;
+  }
 
   return (
     <Transition appear show={isOpen} as={Fragment}>
@@ -127,8 +134,8 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                             <span
                               className={`px-1.5 py-0.2 rounded text-[9px] font-semibold uppercase tracking-wider border ${
                                 info.heatingType === "mat"
-                                  ? "bg-purple-500/15 border-purple-500/30 text-purple-300"
-                                  : "bg-blue-500/10 border-blue-500/25 text-blue-300"
+                                  ? "bg-purple/15 border-purple/35 text-purple"
+                                  : "bg-blue/15 border-blue/35 text-blue"
                               }`}
                             >
                               {techLabel}
@@ -174,19 +181,21 @@ const DomHeatingSettingsModal = observer(({ appContext }: Props) => {
                       <span>
                         {t("dom.foilsLine", {
                           area: domData.foilsHeatedAreaM2,
-                          kw: domData.foilsCapacityKw.toFixed(2),
-                          density: Math.round(
-                            (domData.foilsCapacityKw * 1000) / domData.foilsHeatedAreaM2,
-                          ),
+                          kw: foilsKw.toFixed(2),
+                          density:
+                            domData.foilsHeatedAreaM2 > 0
+                              ? Math.round((foilsKw * 1000) / domData.foilsHeatedAreaM2)
+                              : 0,
                         })}
                       </span>
                       <span>
                         {t("dom.matsLine", {
                           area: domData.matsHeatedAreaM2,
-                          kw: domData.matsCapacityKw.toFixed(2),
-                          density: Math.round(
-                            (domData.matsCapacityKw * 1000) / domData.matsHeatedAreaM2,
-                          ),
+                          kw: matsKw.toFixed(2),
+                          density:
+                            domData.matsHeatedAreaM2 > 0
+                              ? Math.round((matsKw * 1000) / domData.matsHeatedAreaM2)
+                              : 0,
                         })}
                       </span>
                     </div>

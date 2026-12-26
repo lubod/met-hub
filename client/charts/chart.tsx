@@ -32,8 +32,9 @@ const Chart = observer(({ chdata, xkey, appContext }: ChartData) => {
   const { color, unit } = sensor;
   const sensorLabel = tSensor(sensor.id, sensor.label);
 
+  const axisFormat = range?.format ?? "HH:mm";
   function formatXAxis(tickItem: string) {
-    return moment(parseInt(tickItem, 10)).format(range.format);
+    return moment(parseInt(tickItem, 10)).format(axisFormat);
   }
 
   function formatLabel(label: string) {
@@ -133,7 +134,7 @@ const Chart = observer(({ chdata, xkey, appContext }: ChartData) => {
             dataKey="val"
             stroke={color}
             fillOpacity={1}
-            fill="url(#colorUv)"
+            fill="url(#historyChartGrad)"
             isAnimationActive
           />
           <Line
@@ -145,7 +146,7 @@ const Chart = observer(({ chdata, xkey, appContext }: ChartData) => {
             isAnimationActive
           />
           <defs>
-            <linearGradient id="colorUv" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id="historyChartGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={color} stopOpacity={0.8} />
               <stop offset="95%" stopColor={color} stopOpacity={0} />
             </linearGradient>

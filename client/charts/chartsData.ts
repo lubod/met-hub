@@ -34,9 +34,9 @@ export class CData {
 
   first!: number | null;
 
-  xDomainMin!: string;
+  xDomainMin!: number;
 
-  xDomainMax!: string;
+  xDomainMax!: number;
 }
 
 export const chartsRanges: Array<IChartsRange> = [

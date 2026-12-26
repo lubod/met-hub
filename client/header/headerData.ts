@@ -21,6 +21,7 @@ export default class HeaderData {
       showModal: observable,
       setTime: action,
       setStation: action,
+      setIsExternalID: action,
       setAllStations: action,
       setShowModal: action,
     });

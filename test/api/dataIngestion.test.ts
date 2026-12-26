@@ -355,9 +355,9 @@ describe("GET /weatherstation/updateweatherstation.php (legacy protocol)", () =>
     expect(stored.humidity).toBe(55);
     expect(stored.humidityin).toBe(48);
     expect(stored.pressureabs).toBeCloseTo(1013.2, 0);
-    expect(stored.windspeed).toBe(10.0);
-    expect(stored.windgust).toBe(20.0);
-    expect(stored.maxdailygust).toBe(24.0);
+    expect(stored.windspeed).toBe(10.1);
+    expect(stored.windgust).toBe(20.1);
+    expect(stored.maxdailygust).toBe(24.1);
     expect(stored.solarradiation).toBe(350);
     expect(stored.uv).toBe(3);
   });

@@ -17,7 +17,7 @@ import { loadData, loadRainData, loadDailyET0, loadHeatingData } from "./db";
 import { getForecast, getAstronomicalData } from "./forecast";
 import * as settingsService from "./settings";
 import { runRetention } from "./retention";
-import { connectedClients, publishLast } from "./mqttBroker";
+import { connectedClients, disconnectUserClients, publishLast } from "./mqttBroker";
 import { IStation } from "../common/allStationsCfg";
 
 const clientOAuth = new OAuth2Client(process.env.CLIENT_ID);
@@ -167,17 +167,33 @@ const accessMiddleware = (
     next();
   });
 
+function safeEqual(a: string, b: string): boolean {
+  const hashA = crypto.createHash("sha256").update(a).digest();
+  const hashB = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function safeJsonParse(raw: string | null): unknown {
+  if (raw == null) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 // SSE
 
 interface SseClientMeta {
   user: IUser | null;
   isAdmin: boolean;
+  lastWriteTime: number;
 }
 
 export const clients = new Map<number, Response>();
 const clientMeta = new WeakMap<Response, SseClientMeta>();
+const fallbackLastWrite = new WeakMap<Response, number>();
 export const MAX_SSE_CONNECTIONS = 100;
-let lastEventTime = 0;
 let nextClientId = 1;
 
 function canReceiveStationEvent(meta: SseClientMeta, stationID: string): boolean {
@@ -201,15 +217,16 @@ function canReceiveStationEvent(meta: SseClientMeta, stationID: string): boolean
 }
 
 export const writeEvent = (data: string, type: "raw" | "ping" | "minute") => {
-  if (type === "ping" && Date.now() - lastEventTime < 20000) {
-    return;
-  }
+  const now = Date.now();
   for (const [id, res] of clients) {
-    if (type !== "ping") {
-      const meta = clientMeta.get(res);
-      if (meta && !canReceiveStationEvent(meta, data)) {
+    const meta = clientMeta.get(res);
+    if (type === "ping") {
+      const clientLastWrite = meta?.lastWriteTime ?? fallbackLastWrite.get(res) ?? 0;
+      if (now - clientLastWrite < 20000) {
         continue;
       }
+    } else if (meta && !canReceiveStationEvent(meta, data)) {
+      continue;
     }
     try {
       if (!res.writable || res.destroyed) {
@@ -219,6 +236,11 @@ export const writeEvent = (data: string, type: "raw" | "ping" | "minute") => {
           res.end();
         } catch {}
         continue;
+      }
+      if (meta) {
+        meta.lastWriteTime = now;
+      } else {
+        fallbackLastWrite.set(res, now);
       }
       const ok = res.write(`data: ${data}:${type}\n\n`, (err) => {
         if (err) {
@@ -246,12 +268,11 @@ export const writeEvent = (data: string, type: "raw" | "ping" | "minute") => {
       } catch {}
     }
   }
-  lastEventTime = Date.now();
 };
 
 setInterval(() => writeEvent("-", "ping"), 25000).unref();
 
-function eventHandler(req: Request, res: Response, meta: SseClientMeta) {
+function eventHandler(req: Request, res: Response, meta: Omit<SseClientMeta, "lastWriteTime">) {
   if (clients.size >= MAX_SSE_CONNECTIONS) {
     const oldestId = clients.keys().next().value;
     if (oldestId !== undefined) {
@@ -278,7 +299,7 @@ function eventHandler(req: Request, res: Response, meta: SseClientMeta) {
 
   const clientId = nextClientId;
   nextClientId += 1;
-  clientMeta.set(res, meta);
+  clientMeta.set(res, { ...meta, lastWriteTime: Date.now() });
   clients.set(clientId, res);
   console.info(`${clientId} Connection opened`);
 
@@ -331,7 +352,7 @@ router.get(
     const station = allStationsCfg.getStationByID(req.params.stationID);
     if (station != null) {
       const reply = await redisClient.get(station.measurement.getRedisLastDataKey());
-      res.status(200).json(reply != null ? JSON.parse(reply) : null);
+      res.status(200).json(safeJsonParse(reply));
     } else {
       throw new AppError(400, "Invalid params");
     }
@@ -344,7 +365,7 @@ router.get(
   accessMiddleware(() => "dom"),
   catchAsync(async (req, res) => {
     const reply = await redisClient.get(dom.getRedisLastDataKey());
-    res.status(200).json(reply != null ? JSON.parse(reply) : null);
+    res.status(200).json(safeJsonParse(reply));
   }),
 );
 
@@ -424,21 +445,36 @@ router.get(
 
 // CFG & AUTH
 
-router.get(
+router.post(
   "/api/logout",
   catchAsync(async (req, res) => {
-    res.clearCookie("jwt").status(200).json({});
+    res
+      .clearCookie("jwt", {
+        secure: process.env.ENV !== "dev",
+        httpOnly: true,
+        sameSite: "lax",
+      })
+      .status(200)
+      .json({});
   }),
 );
 
 router.post(
   "/api/googleLogin",
   catchAsync(async (req, res) => {
-    const gtoken = req.body.token;
-    const ticket = await clientOAuth.verifyIdToken({
-      idToken: gtoken,
-      audience: process.env.CLIENT_ID,
-    });
+    const gtoken = req.body?.token;
+    if (typeof gtoken !== "string" || gtoken.trim() === "") {
+      throw new AppError(400, "Missing token");
+    }
+    let ticket;
+    try {
+      ticket = await clientOAuth.verifyIdToken({
+        idToken: gtoken,
+        audience: process.env.CLIENT_ID,
+      });
+    } catch {
+      throw new AppError(401, "Invalid Google token");
+    }
     const payload = ticket.getPayload();
     if (payload == null) {
       throw new AppError(401, "Invalid token payload");
@@ -653,7 +689,7 @@ router.get(
 router.get(
   "/api/loadHeatingData/dom",
   authMiddleware,
-  accessMiddleware(() => "dom"),
+  accessMiddleware(() => "dom", "history"),
   catchAsync(async (req, res) => {
     const powers: Record<string, number> = {};
     const roomKeys = [
@@ -806,11 +842,15 @@ async function tryAutoClaim(identifier: string, req: Request): Promise<boolean> 
   if (total > 50) return false;
 
   const id = crypto.randomBytes(4).toString("hex");
+  const payload =
+    req.method === "GET"
+      ? (req.query as Record<string, unknown>)
+      : ((req.body ?? {}) as Record<string, unknown>);
   await allStationsCfg.addStation({
     id,
     lat: 0,
     lon: 0,
-    type: sniffStationType(req.body ?? req.query),
+    type: sniffStationType(payload),
     place: `Intercepted ${identifier.slice(0, 12)}`,
     passkey: identifier,
     public: false,
@@ -895,7 +935,10 @@ router.post(
       typeof req.body?.PASSKEY === "string"
         ? req.body.PASSKEY
         : req.headers["x-passkey"];
-    if (station.passkey !== "dummy" && provided !== station.passkey) {
+    if (
+      station.passkey !== "dummy" &&
+      (typeof provided !== "string" || !safeEqual(provided, station.passkey))
+    ) {
       throw new AppError(401, "Unauthorized: Invalid passkey");
     }
     await setData(null, req.params.stationID, req.body);
@@ -927,7 +970,7 @@ router.post(
     if (station == null) {
       throw new AppError(400, "Unknown station ID");
     }
-    if (station.passkey !== passkey) {
+    if (!safeEqual(passkey, station.passkey)) {
       throw new AppError(401, "Unauthorized: Invalid passkey");
     }
     await setData(null, req.params.stationID, req.body);
@@ -939,7 +982,7 @@ router.post(
   "/setDomData",
   catchAsync(async (req, res) => {
     const passkey = req.query.PASSKEY || req.body.PASSKEY || req.headers["x-passkey"];
-    if (passkey !== DOM_PASSKEY) {
+    if (typeof passkey !== "string" || !safeEqual(passkey, DOM_PASSKEY)) {
       throw new AppError(401, "Unauthorized: Invalid DOM_PASSKEY");
     }
     const data = req.body;
@@ -1015,7 +1058,7 @@ router.post(
         throw new AppError(400, "Place name too long");
       }
 
-      const pk = String(passkey).trim();
+      const pk = typeof passkey === "string" ? passkey.trim() : "";
       if (pk.length < 12) {
         throw new AppError(400, "Passkey must be at least 12 characters");
       }
@@ -1249,7 +1292,10 @@ router.get("/api/settings", requireAdmin, catchAsync(async (req, res) => {
 
 router.put("/api/settings/:section", requireAdmin, catchAsync(async (req, res) => {
   settingsService.assertInitialized();
-  const section = req.params.section as "mqtt" | "retention" | "bridge";
+  const { section } = req.params;
+  if (section !== "mqtt" && section !== "retention" && section !== "bridge") {
+    throw new AppError(400, "Unknown settings section");
+  }
   const updated = await settingsService.updateSection(
     section,
     req.body ?? {},
@@ -1266,16 +1312,29 @@ router.post("/api/settings/retention/run", requireAdmin, catchAsync(async (req, 
 
 // ── MQTT credentials (self-service) ──
 
+function resolveBrokerHost(req: Request): string {
+  const origin = process.env.CORS_ORIGIN;
+  if (origin) {
+    try {
+      return new URL(origin).hostname;
+    } catch {
+      // fall through to req.hostname
+    }
+  }
+  return req.hostname;
+}
+
 router.post("/api/mqtt/credentials", requireAuthMiddleware, catchAsync(async (req, res) => {
   settingsService.assertInitialized();
   const user = req.user!;
   const token = crypto.randomBytes(24).toString("hex");
   const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
   await configStore.setMqttCred(user.id, tokenHash, user.email);
+  disconnectUserClients(user.id);
   res.status(200).json({
     username: user.id,
     password: token,
-    brokerUrl: `wss://${req.hostname}/mqtt`,
+    brokerUrl: `wss://${resolveBrokerHost(req)}/mqtt`,
     discoveryPrefix: `methub/discovery/${user.id}/homeassistant`,
   });
 }));
@@ -1283,6 +1342,7 @@ router.post("/api/mqtt/credentials", requireAuthMiddleware, catchAsync(async (re
 router.delete("/api/mqtt/credentials", requireAuthMiddleware, catchAsync(async (req, res) => {
   const user = req.user!;
   await configStore.deleteMqttCred(user.id);
+  disconnectUserClients(user.id);
   res.status(200).json({});
 }));
 

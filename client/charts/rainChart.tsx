@@ -32,8 +32,9 @@ const RainChart = observer(({
   color,
   range,
 }: ChartData) => {
+  const axisFormat = range?.format ?? "HH:mm";
   function formatXAxis(tickItem: string) {
-    return moment(parseInt(tickItem, 10)).format(range.format);
+    return moment(parseInt(tickItem, 10)).format(axisFormat);
   }
 
   function formatLabel(label: string) {
@@ -61,7 +62,7 @@ const RainChart = observer(({
           }}
         >
           <defs>
-            <linearGradient id="colorUv" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id="rainChartGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={color} stopOpacity={0.8} />
               <stop offset="95%" stopColor={color} stopOpacity={0} />
             </linearGradient>
@@ -106,7 +107,7 @@ const RainChart = observer(({
             dataKey={ykey}
             stroke={color}
             fillOpacity={1}
-            fill="url(#colorUv)"
+            fill="url(#rainChartGrad)"
             isAnimationActive={false}
           />
         </AreaChart>

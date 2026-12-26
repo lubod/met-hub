@@ -52,4 +52,32 @@ describe("validateSection mqtt and bridge rules", () => {
       }),
     ).toThrow(/https/);
   });
+
+  it("rejects unknown settings sections", () => {
+    expect(() => validateSection("unknown" as any, {})).toThrow(/Unknown settings section/);
+  });
+
+  it("rejects SSRF targets and URLs with credentials in upstream bridge URLs", () => {
+    const blocked = [
+      "https://127.0.0.1/hook",
+      "https://localhost/hook",
+      "https://169.254.169.254/latest/meta-data",
+      "https://192.168.1.5/hook",
+      "https://10.0.0.1/hook",
+      "https://172.16.0.1/hook",
+      "https://[::1]/hook",
+      "https://user:pass@api.ecowitt.net/hook",
+    ];
+    for (const url of blocked) {
+      expect(() =>
+        validateSection("bridge", {
+          autoClaim: false,
+          autoClaimMaxPerDay: 5,
+          forwardUpstream: true,
+          upstreamWuUrl: url,
+          upstreamEcowittUrl: "https://api.ecowitt.net/api/v3/realtime",
+        }),
+      ).toThrow(/public https host|credentials|https URL/);
+    }
+  });
 });

@@ -130,7 +130,7 @@ function MyRows1({
   hoveredCol,
   setHoveredCol,
 }: RowsProps) {
-  const size = "32px";
+  const size = 32;
 
   return (
     <div
@@ -560,7 +560,7 @@ const ForecastCharts = observer(
           >
             {/* 1. Temperature & Conditions Card */}
             <div
-              className="glass-card !p-4 rounded-2xl border border-white/10 flex flex-col shadow-sm"
+              className="glass !p-4 rounded-2xl border border-white/10 flex flex-col shadow-sm"
               style={{ width: cardWidth, minWidth: cardWidth }}
             >
               <MyRows1
@@ -587,7 +587,7 @@ const ForecastCharts = observer(
 
             {/* 2. Precipitation & Cloud Cover Card */}
             <div
-              className="glass-card !p-4 rounded-2xl border border-white/10 flex flex-col shadow-sm"
+              className="glass !p-4 rounded-2xl border border-white/10 flex flex-col shadow-sm"
               style={{ width: cardWidth, minWidth: cardWidth }}
             >
               <MyRowsRainCloud
@@ -615,7 +615,7 @@ const ForecastCharts = observer(
 
             {/* 3. Wind Speed & Direction Card */}
             <div
-              className="glass-card !p-4 rounded-2xl border border-white/10 flex flex-col shadow-sm"
+              className="glass !p-4 rounded-2xl border border-white/10 flex flex-col shadow-sm"
               style={{ width: cardWidth, minWidth: cardWidth }}
             >
               <MyRowsWind

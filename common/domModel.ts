@@ -153,24 +153,24 @@ export interface IDomTrendData {
   boys_room_heat?: Array<boolean | null>;
   petra_room_heat?: Array<boolean | null>;
 
-  entry_hall_air?: Array<number>;
-  entry_hall_floor?: Array<number>;
+  entry_hall_air?: Array<number | null>;
+  entry_hall_floor?: Array<number | null>;
   entry_hall_heat?: Array<boolean | null>;
 
-  bath_down_air?: Array<number>;
-  bath_down_floor?: Array<number>;
+  bath_down_air?: Array<number | null>;
+  bath_down_floor?: Array<number | null>;
   bath_down_heat?: Array<boolean | null>;
 
-  bath_up_air?: Array<number>;
-  bath_up_floor?: Array<number>;
+  bath_up_air?: Array<number | null>;
+  bath_up_floor?: Array<number | null>;
   bath_up_heat?: Array<boolean | null>;
 
-  wardrobe_air?: Array<number>;
-  wardrobe_floor?: Array<number>;
+  wardrobe_air?: Array<number | null>;
+  wardrobe_floor?: Array<number | null>;
   wardrobe_heat?: Array<boolean | null>;
 
-  hall_up_air?: Array<number>;
-  hall_up_floor?: Array<number>;
+  hall_up_air?: Array<number | null>;
+  hall_up_floor?: Array<number | null>;
   hall_up_heat?: Array<boolean | null>;
 }
 

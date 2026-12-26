@@ -260,4 +260,41 @@ describe("SSE Client Map and writeEvent (router.ts)", () => {
     clients.clear();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
+
+  it("does not suppress keepalive pings to anonymous clients when private dom events fire", async () => {
+    const server = app.listen(0);
+    const { port } = server.address() as any;
+
+    const anonChunks: string[] = [];
+    const anonReq = http.get(`http://localhost:${port}/events`, {
+      headers: { accept: "text/event-stream" },
+    });
+    const anonConnected = new Promise<void>((resolve) => {
+      anonReq.on("response", (res) => {
+        res.on("data", (chunk) => anonChunks.push(chunk.toString()));
+        resolve();
+      });
+    });
+    anonReq.on("error", () => {});
+    await anonConnected;
+
+    // Advance time past the 20s per-client ping interval
+    const nowSpy = vi.spyOn(Date, "now");
+    const t0 = Date.now();
+    nowSpy.mockReturnValue(t0 + 25_000);
+
+    // Private dom event updates no anonymous client's lastWriteTime
+    writeEvent("dom", "raw");
+    writeEvent("-", "ping");
+
+    await vi.waitFor(() => {
+      expect(anonChunks.join("")).toContain("data: -:ping");
+    });
+    expect(anonChunks.join("")).not.toContain("data: dom:raw");
+
+    nowSpy.mockRestore();
+    anonReq.destroy();
+    clients.clear();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
 });

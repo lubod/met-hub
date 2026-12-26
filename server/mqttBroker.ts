@@ -12,7 +12,7 @@ import { STATION_SENSORS } from "../common/stationModel";
 import { DOM_SENSORS } from "../common/domModel";
 
 /**
- * Embedded MQTT broker (aedes v5, created via Aedes.createBroker so the
+ * Embedded MQTT broker (aedes v1, created via Aedes.createBroker so the
  * in-memory persistence is wired) served over WebSocket at
  * wss://<host>/mqtt.
  *
@@ -55,13 +55,33 @@ const TOTAL_INCREASING: ReadonlySet<string> = new Set([
 
 let broker: Aedes | null = null;
 let wss: WebSocketServer | null = null;
+let mqttSub: ReturnType<typeof redisClient.duplicate> | null = null;
 const clientsByUser: Map<string, number> = new Map();
 const allowedByClient: WeakMap<object, string[]> = new WeakMap();
 const userIdByClient: WeakMap<object, string> = new WeakMap();
+const subscriptionsByClient: WeakMap<object, Set<string>> = new WeakMap();
 const connectedClientRefs: Set<Client> = new Set();
 
 function sha256(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function safeEqualHex(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function isRecentPayload(raw: string | null): boolean {
+  if (raw == null) return false;
+  try {
+    const parsed = JSON.parse(raw) as { timestamp?: string | number };
+    const ts = parsed.timestamp ? new Date(parsed.timestamp).getTime() : NaN;
+    return !Number.isNaN(ts) && Date.now() - ts <= 5 * 60 * 1000;
+  } catch {
+    return false;
+  }
 }
 
 function topicMatches(topic: string, filter: string): boolean {
@@ -136,7 +156,29 @@ async function buildAllowedTopics(userId: string): Promise<string[]> {
   return [...patterns];
 }
 
-async function refreshConnectedClientAcls(): Promise<void> {
+export function disconnectUserClients(userId: string): void {
+  for (const client of [...connectedClientRefs]) {
+    if (userIdByClient.get(client) === userId) {
+      try {
+        client.close();
+      } catch (err) {
+        console.warn("mqtt: error closing client for user:", userId, err);
+      }
+    }
+  }
+}
+
+export function disconnectAllClients(): void {
+  for (const client of [...connectedClientRefs]) {
+    try {
+      client.close();
+    } catch (err) {
+      console.warn("mqtt: error closing client:", err);
+    }
+  }
+}
+
+export async function refreshConnectedClientAcls(): Promise<void> {
   await Promise.all(
     [...connectedClientRefs].map(async (client) => {
       const uid = userIdByClient.get(client);
@@ -144,6 +186,15 @@ async function refreshConnectedClientAcls(): Promise<void> {
       try {
         const allowed = await buildAllowedTopics(uid);
         allowedByClient.set(client, allowed);
+        const subs = subscriptionsByClient.get(client);
+        if (subs && subs.size > 0) {
+          const hasDisallowed = [...subs].some(
+            (topic) => !allowed.some((filter) => topicMatches(topic, filter)),
+          );
+          if (hasDisallowed) {
+            client.close();
+          }
+        }
       } catch (err) {
         console.warn("mqtt: failed to refresh ACL for client:", uid, err);
       }
@@ -243,7 +294,7 @@ export async function republishAll(): Promise<void> {
     // eslint-disable-next-line no-await-in-loop
     const raw = await redisClient.get(measurement.getRedisLastDataKey());
     if (raw != null) publish(`${base}/${id}/state`, raw, true);
-    publish(`${base}/${id}/availability`, "stale", true);
+    publish(`${base}/${id}/availability`, isRecentPayload(raw) ? "online" : "stale", true);
   }
   if (!allStationsCfg.getStations().has("dom")) {
     const domOwner = await resolveDomOwnerId();
@@ -252,7 +303,7 @@ export async function republishAll(): Promise<void> {
     }
     const domRaw = await redisClient.get("dom-last");
     if (domRaw != null) publish(`${base}/dom/state`, domRaw, true);
-    publish(`${base}/dom/availability`, "stale", true);
+    publish(`${base}/dom/availability`, isRecentPayload(domRaw) ? "online" : "stale", true);
   }
 }
 
@@ -261,7 +312,7 @@ export function connectedClients(): number {
 }
 
 export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
-  // v5: createBroker wires persistence + heartbeat; `new Aedes()` alone
+  // v1: createBroker wires persistence + heartbeat; `new Aedes()` alone
   // leaves persistence undefined and crashes on the first retained publish.
   const instance = await Aedes.createBroker({});
 
@@ -272,10 +323,18 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
       done(null, false);
       return;
     }
+    if ((clientsByUser.get(userId) ?? 0) >= MAX_PER_USER) {
+      done(null, false);
+      return;
+    }
     configStore
       .getMqttCredHash(userId)
       .then(async (stored) => {
-        if (stored == null || stored !== sha256(token)) {
+        if (stored == null || !safeEqualHex(stored, sha256(token))) {
+          done(null, false);
+          return;
+        }
+        if ((clientsByUser.get(userId) ?? 0) >= MAX_PER_USER) {
           done(null, false);
           return;
         }
@@ -290,6 +349,14 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
   instance.authorizeSubscribe = (client, subscription, done) => {
     const allowed: string[] = allowedByClient.get(client) ?? [];
     const permitted = allowed.some((filter) => topicMatches(subscription.topic, filter));
+    if (permitted) {
+      let subs = subscriptionsByClient.get(client);
+      if (!subs) {
+        subs = new Set<string>();
+        subscriptionsByClient.set(client, subs);
+      }
+      subs.add(subscription.topic);
+    }
     done(null, permitted ? subscription : null);
   };
 
@@ -297,14 +364,23 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
     callback(new Error("MQTT access is read-only"));
   };
 
+  instance.on("unsubscribe", (unsubscriptions: string[], client: Client) => {
+    const subs = subscriptionsByClient.get(client);
+    if (!subs) return;
+    for (const topic of unsubscriptions) {
+      subs.delete(topic);
+    }
+  });
+
   instance.on("client", (client: Client) => {
     connectedClientRefs.add(client);
-    const user = String((client as { username?: string }).username ?? "anonymous");
+    const user = userIdByClient.get(client) ?? "anonymous";
     clientsByUser.set(user, (clientsByUser.get(user) ?? 0) + 1);
   });
   instance.on("clientDisconnect", (client: Client) => {
     connectedClientRefs.delete(client);
-    const user = String((client as { username?: string }).username ?? "anonymous");
+    subscriptionsByClient.delete(client);
+    const user = userIdByClient.get(client) ?? "anonymous";
     const n = (clientsByUser.get(user) ?? 1) - 1;
     if (n <= 0) clientsByUser.delete(user);
     else clientsByUser.set(user, n);
@@ -316,9 +392,6 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
   // into the duplex stream aedes' MQTT parser consumes. The cast bridges the
   // @types/ws socket to the DOM WebSocket websocket-stream's types expect.
   wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-  wss.on("connection", (ws) => {
-    instance.handle(websocketStream(ws as never));
-  });
   httpServer.on("upgrade", (req, socket, head) => {
     const { pathname } = new URL(req.url ?? "/", "http://localhost");
     if (pathname !== "/mqtt") return;
@@ -335,6 +408,7 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
   // stays in sync when stations are added via the config-change channel.
   republishAll().catch((err) => console.error("mqtt: republish failed:", err));
   const sub = redisClient.duplicate();
+  mqttSub = sub;
   sub.on?.("error", (err) => console.error("mqtt: Redis pub/sub error:", err));
   sub
     .connect()
@@ -351,12 +425,45 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
       });
       await sub.subscribe(SETTINGS_CHANGED, (section) => {
         if (section === "mqtt") {
-          republishAll().catch((err) =>
-            console.error("mqtt: republish after settings change failed:", err),
-          );
+          if (!getSettings().mqtt.enabled) {
+            disconnectAllClients();
+          } else {
+            refreshConnectedClientAcls().catch((err) =>
+              console.error("mqtt: ACL refresh after settings change failed:", err),
+            );
+            republishAll().catch((err) =>
+              console.error("mqtt: republish after settings change failed:", err),
+            );
+          }
         }
       });
     })
     .catch((err) => console.error("mqtt: discovery sync unavailable:", err));
+}
+
+export async function shutdownMqttBroker(): Promise<void> {
+  disconnectAllClients();
+  if (mqttSub) {
+    try {
+      await mqttSub.disconnect();
+    } catch (err) {
+      console.error("mqtt: error disconnecting pub/sub:", err);
+    }
+    mqttSub = null;
+  }
+  if (wss) {
+    await new Promise<void>((resolve) => {
+      wss?.close(() => resolve());
+    });
+    wss = null;
+  }
+  if (broker) {
+    await new Promise<void>((resolve) => {
+      broker?.close(() => resolve());
+    });
+    broker = null;
+  }
+  clientsByUser.clear();
+  connectedClientRefs.clear();
 }
 

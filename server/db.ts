@@ -15,7 +15,7 @@ import {
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
 function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
 }
 
 function clampDt(dt: number): number {
@@ -777,10 +777,17 @@ export function getQuery(id: string, entries: [string, any][]) {
       }
     }
   }
+  if (qarr.length === 0) {
+    throw new Error("No non-null fields to store");
+  }
   qtext = qtext.slice(0, -1);
   qtextv = qtextv.slice(0, -1);
-  qtextu = qtextu.slice(0, -1);
-  qtext += `) values (${qtextv}) on conflict (timestamp) do update set ${qtextu}`;
+  if (qtextu === "") {
+    qtext += `) values (${qtextv}) on conflict (timestamp) do nothing`;
+  } else {
+    qtextu = qtextu.slice(0, -1);
+    qtext += `) values (${qtextv}) on conflict (timestamp) do update set ${qtextu}`;
+  }
   return { qtext, qarr };
 }
 

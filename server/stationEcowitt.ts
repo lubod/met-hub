@@ -85,10 +85,11 @@ export default class StationEcowitt extends StationCommon {
     }
 
     // Wind speed: windspeedkmh (metric) or convert windspeedmph (imperial)
+    const TO_KM = 1.609344;
     let windspeed = num(data, ["windspeedkmh"]);
     if (windspeed == null) {
       const windspeedmph = num(data, ["windspeedmph"]);
-      if (windspeedmph != null) windspeed = round(windspeedmph * 1.6, 1);
+      if (windspeedmph != null) windspeed = round(windspeedmph * TO_KM, 1);
     } else {
       windspeed = round(windspeed, 1);
     }
@@ -97,7 +98,7 @@ export default class StationEcowitt extends StationCommon {
     let windgust = num(data, ["windgustkmh"]);
     if (windgust == null) {
       const windgustmph = num(data, ["windgustmph"]);
-      if (windgustmph != null) windgust = round(windgustmph * 1.6, 1);
+      if (windgustmph != null) windgust = round(windgustmph * TO_KM, 1);
     } else {
       windgust = round(windgust, 1);
     }
@@ -106,7 +107,7 @@ export default class StationEcowitt extends StationCommon {
     let maxdailygust = num(data, ["maxdailygustkmh"]);
     if (maxdailygust == null) {
       const maxdailygustmph = num(data, ["maxdailygust"]);
-      if (maxdailygustmph != null) maxdailygust = round(maxdailygustmph * 1.6, 1);
+      if (maxdailygustmph != null) maxdailygust = round(maxdailygustmph * TO_KM, 1);
     } else {
       maxdailygust = round(maxdailygust, 1);
     }

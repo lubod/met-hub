@@ -8,9 +8,41 @@ import { StationType } from "../common/stationType";
 import { dom } from "./dom";
 import { store, ensureDomTableColumns } from "./db";
 import { runRetention, setRetentionTables } from "./retention";
-import { initSettings, getSettings } from "./settings";
+import { initSettings, getSettings, shutdownSettings } from "./settings";
 import { initConfigStore } from "./configStore";
 import redisClient from "./redisClient";
+import pool from "./pgPool";
+
+const TRANSIENT_DB_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EPIPE",
+  "ENOTFOUND",
+  "08000",
+  "08001",
+  "08003",
+  "08006",
+  "57P01",
+  "57P02",
+  "57P03",
+  "53300",
+]);
+
+const TRANSIENT_DB_MESSAGE_RE =
+  /Connection terminated|timeout exceeded when trying to connect|Client has encountered a connection error|cannot acquire connection/i;
+
+export function isTransientDbError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: unknown; message?: unknown };
+  if (typeof e.code === "string" && TRANSIENT_DB_CODES.has(e.code)) {
+    return true;
+  }
+  if (typeof e.message === "string" && TRANSIENT_DB_MESSAGE_RE.test(e.message)) {
+    return true;
+  }
+  return false;
+}
 
 const client = createClient({
   url: process.env.REDIS_URL ?? "redis://localhost:6379",
@@ -31,10 +63,24 @@ async function gracefulShutdown(signal: string) {
   }
 
   try {
+    await shutdownSettings();
+    console.info("Store settings watcher stopped.");
+  } catch (err) {
+    console.error("Error shutting down store settings watcher:", err);
+  }
+
+  try {
     await redisClient.disconnect();
     console.info("Store shared Redis client disconnected.");
   } catch (err) {
     console.error("Error disconnecting shared Redis:", err);
+  }
+
+  try {
+    await pool.end();
+    console.info("Store PostgreSQL pool closed.");
+  } catch (err) {
+    console.error("Error closing Store PostgreSQL pool:", err);
   }
 
   console.info("Store graceful shutdown finished. Exiting process.");
@@ -75,12 +121,46 @@ async function main(stations: Map<string, IStation>) {
               toDel.push(msg.id);
               continue;
             }
+            let parsed: Record<string, unknown> & { timestamp?: string | number | Date };
             try {
-              const o = JSON.parse(msg.message.m);
-              o.timestamp = new Date(o.timestamp);
+              parsed = JSON.parse(msg.message.m);
+              if (!parsed || typeof parsed !== "object") {
+                throw new Error("Invalid JSON payload");
+              }
+              parsed.timestamp = new Date(parsed.timestamp as string | number);
+            } catch (parseErr) {
+              console.error(
+                `store: failed to parse message ${msg.id} for station ${msg.message?.id || "unknown"}:`,
+                parseErr,
+              );
+              try {
+                // eslint-disable-next-line no-await-in-loop
+                await client.xAdd("toStore:DLQ", "*", {
+                  originalId: msg.id,
+                  m: msg.message?.m || "",
+                  id: msg.message?.id || "",
+                  error:
+                    parseErr instanceof Error ? parseErr.message : String(parseErr),
+                  failedAt: new Date().toISOString(),
+                });
+              } catch (dlqErr) {
+                console.error("store: failed to write to DLQ:", dlqErr);
+              }
+              toDel.push(msg.id);
+              currentId = msg.id;
+              continue;
+            }
+            try {
               // eslint-disable-next-line no-await-in-loop
-              await store(station.measurement, o);
+              await store(station.measurement, parsed as never);
             } catch (err) {
+              if (isTransientDbError(err)) {
+                if (toDel.length > 0) {
+                  // eslint-disable-next-line no-await-in-loop
+                  await client.xDel("toStore", toDel);
+                }
+                throw err;
+              }
               console.error(
                 `store: failed to process message ${msg.id} for station ${msg.message?.id || "unknown"}:`,
                 err,

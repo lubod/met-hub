@@ -60,9 +60,9 @@ describe("StationWU.decodeData — GoGen payload", () => {
     expect(decoded.tempin).toBe(20.0);
     expect(decoded.pressurerel).toBeCloseTo(1013.2, 0);
     expect(decoded.pressureabs).toBeCloseTo(998.8, 0);
-    expect(decoded.windspeed).toBe(10.0);
-    expect(decoded.windgust).toBe(20.0);
-    expect(decoded.maxdailygust).toBe(30.0);
+    expect(decoded.windspeed).toBe(10.1);
+    expect(decoded.windgust).toBe(20.1);
+    expect(decoded.maxdailygust).toBe(30.2);
     expect(decoded.dailyrain).toBeCloseTo(2.5, 1);
     expect(decoded.totalrain).toBe(254.0);
     expect(decoded.humidity).toBe(65);
@@ -80,8 +80,8 @@ describe("StationWU.decodeData — Garni payload", () => {
     expect(decoded.tempin).toBe(20.0);
     expect(decoded.pressureabs).toBeCloseTo(998.8, 0);
     expect(decoded.pressurerel).toBeNull();
-    expect(decoded.windspeed).toBe(10.0);
-    expect(decoded.windgust).toBe(20.0);
+    expect(decoded.windspeed).toBe(10.1);
+    expect(decoded.windgust).toBe(20.1);
     expect(decoded.dailyrain).toBeCloseTo(2.5, 1);
     expect(decoded.humidity).toBe(65);
     expect(decoded.humidityin).toBe(55);

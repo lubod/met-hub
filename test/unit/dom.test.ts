@@ -181,4 +181,35 @@ describe("Dom.decodeData", () => {
     ]);
     expect(trend.tarif).toEqual([1, null, null, 2]);
   });
+
+  it("keeps secondary room trend arrays index-aligned with timestamp and skips corrupt JSON", () => {
+    const baseItem = {
+      timestamp: "2026-11-15T09:15:00.000Z",
+      temp: 15.5,
+      humidity: 65,
+      rain: 0,
+      tarif: 1,
+      living_room_air: 22.1,
+      living_room_floor: 23.0,
+      guest_room_air: 21.0,
+      guest_room_floor: 22.0,
+      bed_room_air: 20.5,
+      bed_room_floor: 21.5,
+      boys_room_air: 21.2,
+      boys_room_floor: 22.2,
+      petra_room_air: 21.4,
+      petra_room_floor: 22.4,
+    };
+    const trend = dom.transformTrendData([
+      "{invalid-json",
+      JSON.stringify({ ...baseItem, entry_hall_air: undefined }),
+      JSON.stringify({
+        ...baseItem,
+        timestamp: "2026-11-15T09:16:00.000Z",
+        entry_hall_air: 20.5,
+      }),
+    ]);
+    expect(trend.timestamp).toHaveLength(2);
+    expect(trend.entry_hall_air).toEqual([null, 20.5]);
+  });
 });

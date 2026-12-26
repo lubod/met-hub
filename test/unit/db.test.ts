@@ -64,6 +64,16 @@ describe("getQuery (upsert SQL builder)", () => {
   it("rejects station ids that could alter table identity", () => {
     expect(() => getQuery('st"; drop table x', [])).toThrow(/Invalid station ID/);
   });
+
+  it("uses DO NOTHING when only timestamp is non-null", () => {
+    const { qtext, qarr } = getQuery("st1", [
+      ["timestamp", new Date(0)],
+      ["temp", null],
+    ]);
+    expect(qtext).toContain("on conflict (timestamp) do nothing");
+    expect(qtext).not.toContain("do update set");
+    expect(qarr).toHaveLength(1);
+  });
 });
 
 describe("computeET0Series rain increments", () => {

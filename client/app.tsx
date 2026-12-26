@@ -18,11 +18,10 @@ const App = observer(({ appContext }: AppProps) => {
 
   return (
     <div className="App">
-      {appContext.authCtrl.authData.location === "/" && (
-        <HomePage appContext={appContext} />
-      )}
-      {appContext.authCtrl.authData.location === "/settings" && (
+      {appContext.authCtrl.authData.location === "/settings" ? (
         <SettingsView appContext={appContext} />
+      ) : (
+        <HomePage appContext={appContext} />
       )}
     </div>
   );

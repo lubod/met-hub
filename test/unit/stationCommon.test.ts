@@ -80,6 +80,16 @@ describe("StationCommon.parseDate", () => {
     const d = StationCommon.parseDate("2024-06-01 12:00:45");
     expect(d.getUTCSeconds()).toBe(45);
   });
+
+  it("parses ISO-8601 timestamps with Z or numeric offset", () => {
+    const z = StationCommon.parseDate("2024-06-15T12:00:00Z");
+    expect(Number.isNaN(z.getTime())).toBe(false);
+    expect(z.toISOString()).toBe("2024-06-15T12:00:00.000Z");
+
+    const offset = StationCommon.parseDate("2024-06-15T14:00:00+02:00");
+    expect(Number.isNaN(offset.getTime())).toBe(false);
+    expect(offset.toISOString()).toBe("2024-06-15T12:00:00.000Z");
+  });
 });
 
 // ──────────────────────────────────────────────────────────────
@@ -151,6 +161,34 @@ describe("StationCommon.aggregateRawData2Minute", () => {
     const result = station.aggregateRawData2Minute(minute, readings);
     expect(result!.pressurerel!).toBeCloseTo(1015.0, 1);
     expect(result!.pressureabs!).toBeCloseTo(1013.0, 1);
+  });
+
+  it("uses max (not average) for windgust across readings", () => {
+    const readings = [
+      makeReading({ windgust: 12.0 }),
+      makeReading({ windgust: 34.6 }),
+      makeReading({ windgust: 18.2 }),
+    ];
+    const result = station.aggregateRawData2Minute(minute, readings);
+    expect(result!.windgust).toBe(34.6);
+  });
+
+  it("weights wind direction without inflating calm (0 km/h) samples", () => {
+    const readings = [
+      makeReading({ winddir: 180, windspeed: 0 }),
+      makeReading({ winddir: 90, windspeed: 0.2 }),
+    ];
+    const result = station.aggregateRawData2Minute(minute, readings);
+    expect(result!.winddir).toBe(90);
+  });
+
+  it("preserves last non-null cumulative rain value", () => {
+    const readings = [
+      makeReading({ dailyrain: 4.2 }),
+      makeReading({ dailyrain: null }),
+    ];
+    const result = station.aggregateRawData2Minute(minute, readings);
+    expect(result!.dailyrain).toBe(4.2);
   });
 
   it("skips null and undefined fields when calculating averages", () => {
@@ -231,5 +269,12 @@ describe("StationCommon.transformTrendData", () => {
     expect(result.temp[0]).toBe(23.4);
     expect(result.humidity[0]).toBe(67);
     expect(result.windspeed[0]).toBe(8.5);
+  });
+
+  it("skips corrupt JSON trend entries without throwing", () => {
+    const data = ["{broken", makeJsonReading(t0, { temp: 19.0 })];
+    const result = station.transformTrendData(data);
+    expect(result.timestamp).toHaveLength(1);
+    expect(result.temp[0]).toBe(19.0);
   });
 });

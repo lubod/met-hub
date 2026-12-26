@@ -3,6 +3,25 @@ import AuthData from "../auth/authData";
 import ChartsData, { CData, IChartsRange } from "./chartsData";
 import { IStation } from "../../common/allStationsCfg";
 
+export function computeChartDomains(
+  min: number | null,
+  max: number | null,
+  couldBeNegative: boolean,
+  y2: string,
+): { yDomainMin: number; yDomainMax: number } {
+  const span = min !== null && max !== null ? Math.max(1, max - min) : 1;
+  const pad = span * 0.05;
+  let yDomainMin = min !== null && max !== null ? Math.floor(min - pad) : 0;
+  const yDomainMax = min !== null && max !== null ? Math.ceil(max + pad) : 0;
+  if (min !== null && !couldBeNegative && yDomainMin < 0) {
+    yDomainMin = 0;
+  }
+  if (y2 !== "" && y2.endsWith("_heat")) {
+    yDomainMin = 0;
+  }
+  return { yDomainMin, yDomainMax };
+}
+
 class ChartsCtrl {
   chartsData: ChartsData;
 
@@ -104,13 +123,12 @@ class ChartsCtrl {
       // const y = m.col;
       const y2 = m.col2;
       const sum: number | null = total;
-      let yDomainMin = min !== null && max !== null ? Math.floor(min - (max / 100) * 5) : 0;
-      const yDomainMax = min !== null && max !== null ? Math.ceil(max + (max / 100) * 5) : 0;
-      //      const last = newData.length > 0 ? newData[newData.length - 1][y] : null;
-
-      if (y2 !== "") {
-        yDomainMin = 0;
-      }
+      const { yDomainMin, yDomainMax } = computeChartDomains(
+        min,
+        max,
+        m.couldBeNegative,
+        y2,
+      );
 
       for (const item of newData.data) {
         item.val = item.min != null && item.max != null ? [item.min, item.max] : null;
@@ -130,8 +148,8 @@ class ChartsCtrl {
         couldBeNegative: m.couldBeNegative,
         last,
         first,
-        xDomainMin: start.toISOString(),
-        xDomainMax: end.toISOString(),
+        xDomainMin: start.getTime(),
+        xDomainMax: end.getTime(),
       });
     } catch (e) {
       console.error(e);

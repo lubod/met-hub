@@ -66,8 +66,8 @@ describe("StationEcowitt.decodeData — metric payload", () => {
     expect(decoded.tempin).toBe(20.0);
     expect(decoded.pressurerel).toBeCloseTo(1013.2, 0);
     expect(decoded.pressureabs).toBeCloseTo(998.8, 0);
-    expect(decoded.windspeed).toBe(10.0);
-    expect(decoded.windgust).toBe(20.0);
+    expect(decoded.windspeed).toBe(10.1);
+    expect(decoded.windgust).toBe(20.1);
     expect(decoded.dailyrain).toBeCloseTo(2.5, 1);
   });
 });

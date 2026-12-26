@@ -15,7 +15,6 @@ const AVERAGED_FIELDS: Array<{ key: keyof IStationData; precision: number }> = [
   { key: "dewpt", precision: 1 },
   { key: "pressurerel", precision: 1 },
   { key: "pressureabs", precision: 1 },
-  { key: "windgust", precision: 1 },
   { key: "windspeed", precision: 1 },
   { key: "rainrate", precision: 1 },
   { key: "solarradiation", precision: 0 },
@@ -25,17 +24,29 @@ const AVERAGED_FIELDS: Array<{ key: keyof IStationData; precision: number }> = [
 ];
 
 function avgWind(directions: number[], speeds: number[]) {
+  const hasPositiveSpeed = speeds.some((s) => s > 0);
   let sinSum = 0;
   let cosSum = 0;
   let weightSum = 0;
   directions.forEach((value, index) => {
-    const speed = speeds[index] || 1;
+    const speed = hasPositiveSpeed ? Math.max(0, speeds[index] ?? 0) : 1;
     sinSum += Math.sin(deg2rad(value)) * speed;
     cosSum += Math.cos(deg2rad(value)) * speed;
     weightSum += speed;
   });
   if (weightSum === 0) return 0;
   return round((rad2deg(Math.atan2(sinSum, cosSum)) + 360) % 360, 0);
+}
+
+function lastNonNull<K extends keyof IStationData>(
+  data: Array<IStationData>,
+  key: K,
+): IStationData[K] | null {
+  for (let i = data.length - 1; i >= 0; i -= 1) {
+    const val = data[i][key];
+    if (val != null) return val;
+  }
+  return null;
 }
 
 export default abstract class StationCommon implements IMeasurement {
@@ -104,9 +115,13 @@ export default abstract class StationCommon implements IMeasurement {
     if (!dateutc || dateutc === "now") {
       return new Date();
     }
+    const trimmed = String(dateutc).trim();
+    if (/(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(trimmed)) {
+      return new Date(trimmed);
+    }
     // Strict parse: an unparseable value yields an Invalid Date, which the
     // ingestion endpoints reject with 400 (no silent fallback to "now").
-    return new Date(`${dateutc} UTC`);
+    return new Date(`${trimmed} UTC`);
   }
 
   transformTrendData(data: any) {
@@ -135,8 +150,15 @@ export default abstract class StationCommon implements IMeasurement {
     tmp.dewpt = [];
     let prev = 0;
     data.forEach((item: any) => {
-      const value: IStationData = JSON.parse(item);
-      value.timestamp = new Date(value.timestamp);
+      let value: IStationData;
+      try {
+        value = JSON.parse(item);
+        if (!value || !value.timestamp) return;
+        value.timestamp = new Date(value.timestamp);
+        if (Number.isNaN(value.timestamp.getTime())) return;
+      } catch {
+        return;
+      }
       const time = value.timestamp.getTime();
       if (time - prev >= 60000) {
         tmp.timestamp.push(value.timestamp);
@@ -175,13 +197,24 @@ export default abstract class StationCommon implements IMeasurement {
 
     result.timestamp = new Date(minute);
     result.place = lastItem.place;
-    result.maxdailygust = lastItem.maxdailygust;
-    result.eventrain = lastItem.eventrain;
-    result.hourlyrain = lastItem.hourlyrain;
-    result.dailyrain = lastItem.dailyrain;
-    result.weeklyrain = lastItem.weeklyrain;
-    result.monthlyrain = lastItem.monthlyrain;
-    result.totalrain = lastItem.totalrain;
+    result.maxdailygust = lastNonNull(data, "maxdailygust");
+    result.eventrain = lastNonNull(data, "eventrain");
+    result.hourlyrain = lastNonNull(data, "hourlyrain");
+    result.dailyrain = lastNonNull(data, "dailyrain");
+    result.weeklyrain = lastNonNull(data, "weeklyrain");
+    result.monthlyrain = lastNonNull(data, "monthlyrain");
+    result.totalrain = lastNonNull(data, "totalrain");
+
+    let maxGust: number | null = null;
+    for (const item of data) {
+      const g = item.windgust;
+      if (g != null && Number.isFinite(g)) {
+        if (maxGust === null || g > maxGust) {
+          maxGust = g;
+        }
+      }
+    }
+    result.windgust = maxGust != null ? round(maxGust, 1) : null;
 
     for (const field of AVERAGED_FIELDS) {
       let sum = 0;

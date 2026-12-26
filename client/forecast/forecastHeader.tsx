@@ -15,7 +15,7 @@ const ForecastHeader = observer(({ appContext }: Props) => (
     <div className="flex flex-row items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <Text>{t("forecast.title")}</Text>
-        <span className="live-pulse-badge">
+        <span className="live-pulse bg-white/5 border border-white/10 text-cyan">
           <span className="live-pulse-dot" />
           <span>{t("forecast.source")}</span>
         </span>
@@ -37,7 +37,7 @@ const ForecastHeader = observer(({ appContext }: Props) => (
       </button>
     </div>
     <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
-      <div className="glass-card !p-4 rounded-xl border border-white/10 flex flex-col justify-center shadow-sm">
+      <div className="glass !p-4 rounded-xl border border-white/10 flex flex-col justify-center shadow-sm">
         <Time
           label={t("forecast.sunrise")}
           time={appContext.forecastCtrl.forecastData.sunrise}
@@ -45,7 +45,7 @@ const ForecastHeader = observer(({ appContext }: Props) => (
           old={false}
         />
       </div>
-      <div className="glass-card !p-4 rounded-xl border border-white/10 flex flex-col justify-center shadow-sm">
+      <div className="glass !p-4 rounded-xl border border-white/10 flex flex-col justify-center shadow-sm">
         <Time
           label={t("forecast.sunset")}
           time={appContext.forecastCtrl.forecastData.sunset}

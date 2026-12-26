@@ -52,7 +52,7 @@ export default class StationWU extends StationCommon {
 
   decodeData(data: any, place: string) {
     const TO_MM = 25.4;
-    const TO_KM = 1.6;
+    const TO_KM = 1.609344;
     const TO_HPA = 33.8639;
 
     const timestamp = StationCommon.parseDate(data.dateutc);

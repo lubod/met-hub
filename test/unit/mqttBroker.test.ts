@@ -9,6 +9,8 @@ import {
   publishLast,
   publishMinute,
   publishAvailability,
+  disconnectUserClients,
+  refreshConnectedClientAcls,
 } from "../../server/mqttBroker";
 
 const brokerHolder = vi.hoisted(() => ({
@@ -30,6 +32,7 @@ const brokerHolder = vi.hoisted(() => ({
       cb: (err?: Error | null) => void,
     ) => void;
     publish: (packet: PublishPacket, cb?: (err?: Error) => void) => void;
+    emit: (event: string, ...args: any[]) => boolean;
   } | null,
   published: [] as Array<{ topic: string; payload: string; retain: boolean }>,
 }));
@@ -330,6 +333,84 @@ describe("MQTT broker (mqttBroker.ts)", () => {
         { topic: "methub/pub1/minute", payload: JSON.stringify({ temp: 10.5 }), retain: false },
         { topic: "methub/pub1/availability", payload: "online", retain: true },
         { topic: "methub/pub1/availability", payload: "stale", retain: true },
+      ]),
+    );
+  });
+
+  it("enforces MAX_PER_USER, disconnects revoked clients on ACL refresh, and supports disconnectUserClients", async () => {
+    const broker = brokerHolder.instance!;
+    const secret = "limit-token";
+    configStoreMock.getMqttCredHash.mockImplementation(async (uid: string) =>
+      uid === "user-lim" ? sha256(secret) : null,
+    );
+    configStoreMock.getUserById.mockResolvedValue({
+      id: "user-lim",
+      email: "lim@example.com",
+      given_name: "Lim",
+      family_name: "It",
+      isAdmin: false,
+    });
+    sharedEmailMock.mockImplementation((email: string) =>
+      email === "lim@example.com" ? new Set(["priv1"]) : undefined,
+    );
+
+    const makeClient = () => ({ close: vi.fn() }) as unknown as Client & { close: ReturnType<typeof vi.fn> };
+    const auth = (c: Client) =>
+      new Promise<boolean | null>((resolve) => {
+        broker.authenticate(c, "user-lim", Buffer.from(secret), (_err, ok) =>
+          resolve(ok),
+        );
+      });
+
+    const c1 = makeClient();
+    const c2 = makeClient();
+    const c3 = makeClient();
+    const c4 = makeClient();
+
+    for (const c of [c1, c2, c3]) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await auth(c)).toBe(true);
+      broker.emit("client", c);
+    }
+    expect(await auth(c4)).toBe(false);
+
+    // Subscribe c1 to priv1, then revoke shared email access
+    await new Promise<Subscription | null | undefined>((resolve) => {
+      broker.authorizeSubscribe(
+        c1,
+        { topic: "methub/priv1/state", qos: 0 } as Subscription,
+        (_err, sub) => resolve(sub),
+      );
+    });
+    sharedEmailMock.mockReturnValue(undefined);
+    await refreshConnectedClientAcls();
+    expect(c1.close).toHaveBeenCalledTimes(1);
+
+    // disconnectUserClients closes remaining sessions for the user
+    disconnectUserClients("user-lim");
+    expect(c2.close).toHaveBeenCalledTimes(1);
+    expect(c3.close).toHaveBeenCalledTimes(1);
+
+    for (const c of [c1, c2, c3]) {
+      broker.emit("clientDisconnect", c);
+    }
+  });
+
+  it("republishAll reports online for recent readings and stale for old ones", async () => {
+    const freshTs = new Date().toISOString();
+    const oldTs = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    redisMock.get.mockImplementation(async (key: string) => {
+      if (key === "station_pub1-last") return JSON.stringify({ timestamp: freshTs, temp: 12 });
+      if (key === "station_priv1-last") return JSON.stringify({ timestamp: oldTs, temp: 10 });
+      return null;
+    });
+
+    await republishAll();
+
+    expect(brokerHolder.published).toEqual(
+      expect.arrayContaining([
+        { topic: "methub/pub1/availability", payload: "online", retain: true },
+        { topic: "methub/priv1/availability", payload: "stale", retain: true },
       ]),
     );
   });

@@ -53,9 +53,9 @@ export default class StationJson extends StationCommon {
       dewpt = calculateDewPoint(temp, humidity);
     }
 
-    // Use raw feelslike or calculate it if missing but temp/humidity/windspeed exist
+    // Use raw feelslike or calculate it if missing (windspeed is optional)
     let feelslike = num(data, "feelslike") != null ? round(num(data, "feelslike")!, 1) : null;
-    if (feelslike == null && temp != null && humidity != null && windspeed != null) {
+    if (feelslike == null && temp != null) {
       feelslike = calculateFeelsLike(temp, humidity, windspeed);
     }
 

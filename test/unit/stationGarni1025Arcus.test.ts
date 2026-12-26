@@ -52,12 +52,12 @@ describe("StationWU.decodeData — Garni payload unit conversions", () => {
 
   it("converts wind speed from mph to km/h", () => {
     const { decoded } = station.decodeData(baseRaw, "Test");
-    expect(decoded.windspeed).toBe(10.0);
+    expect(decoded.windspeed).toBe(10.1);
   });
 
   it("converts wind gust from mph to km/h", () => {
     const { decoded } = station.decodeData(baseRaw, "Test");
-    expect(decoded.windgust).toBe(20.0);
+    expect(decoded.windgust).toBe(20.1);
   });
 
   it("converts rain rate from inches to mm", () => {
@@ -107,7 +107,7 @@ describe("StationWU.decodeData — Garni standard vs extended fields", () => {
       totalrainin: 4.0,      // 101.6 mm
     };
     const { decoded } = station.decodeData(extended, "Test");
-    expect(decoded.maxdailygust).toBe(24.0);
+    expect(decoded.maxdailygust).toBe(24.1);
     expect(decoded.eventrain).toBeCloseTo(2.5, 1);
     expect(decoded.hourlyrain).toBeCloseTo(5.1, 1);
     expect(decoded.weeklyrain).toBeCloseTo(20.3, 1);

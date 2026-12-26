@@ -6,7 +6,6 @@ import { Container } from "../misc/container";
 import Heading from "../misc/heading";
 import Myhr from "../misc/myhr";
 import Header from "../header/header";
-import SettingsCtrl from "./settingsCtrl";
 import { ManagedStation } from "./settingsData";
 import { t } from "../i18n/i18n";
 
@@ -14,8 +13,6 @@ type Props = {
   appContext: AppContext;
   className?: string;
 };
-
-const settingsCtrl = new SettingsCtrl();
 
 const Toggle = function Toggle({
   label,
@@ -93,6 +90,7 @@ const StationCard = observer(
     appContext: AppContext;
     isAdmin: boolean;
   }) => {
+    const { settingsCtrl } = appContext;
     const [name, setName] = React.useState(station.place);
     const [email, setEmail] = React.useState("");
     const [confirmDelete, setConfirmDelete] = React.useState(false);
@@ -293,31 +291,44 @@ const StationCard = observer(
 );
 
 const SettingsView = observer(({ appContext, className }: Props) => {
+  const { settingsCtrl } = appContext;
   const data = settingsCtrl.data;
   const isAdmin = appContext.authCtrl.authData.isAdmin === true;
   const isAuth = appContext.authCtrl.authData.isAuth;
 
   React.useEffect(() => {
-    if (isAuth) {
+    if (!isAuth) return;
+    settingsCtrl.loadStations();
+    if (isAdmin) {
       settingsCtrl.load();
-      settingsCtrl.loadStations();
+    } else {
+      data.setLoaded(true);
     }
-  }, [isAuth]);
+  }, [isAuth, isAdmin, settingsCtrl, data]);
 
   const containerClassName = `max-w-4xl mx-auto ${className ?? ""}`.trim();
 
   if (!isAuth) {
     return (
-      <Container className={containerClassName}>
-        <Heading>{t("settings.title")}</Heading>
-        <Myhr />
-        <p className="text-white/70 text-sm">{t("settings.signInNotice")}</p>
-      </Container>
+      <div className="max-w-7xl mx-auto px-3 py-3 flex flex-col gap-5">
+        <div className="relative z-50">
+          <Header appContext={appContext} />
+        </div>
+        <Container className={containerClassName}>
+          <Heading>{t("settings.title")}</Heading>
+          <Myhr />
+          <p className="text-white/70 text-sm">{t("settings.signInNotice")}</p>
+        </Container>
+      </div>
     );
   }
 
   return (
-    <Container className={containerClassName}>
+    <div className="max-w-7xl mx-auto px-3 py-3 flex flex-col gap-5">
+      <div className="relative z-50">
+        <Header appContext={appContext} />
+      </div>
+      <Container className={containerClassName}>
       <div className="flex items-center justify-between">
         <Heading>{t("settings.title")}</Heading>
         <button
@@ -624,7 +635,8 @@ const SettingsView = observer(({ appContext, className }: Props) => {
           </>
         )}
       </>
-    </Container>
+      </Container>
+    </div>
   );
 });
 

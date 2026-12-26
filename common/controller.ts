@@ -27,6 +27,8 @@ export class CController {
 
   lastET0Fetch: number = 0;
 
+  stationSeq: number = 0;
+
   constructor(authData: AuthData, test: boolean = false) {
     this.authData = authData;
     this.test = test;
@@ -62,6 +64,7 @@ export class CController {
   }
 
   setStation(station: IStation | null) {
+    this.stationSeq += 1;
     this.lastET0Fetch = 0;
     if (station == null) {
       this.stationID = "";
@@ -94,8 +97,10 @@ export class CController {
   }
 
   private async fetchDomData() {
+    const seq = this.stationSeq;
     this.domData.setLoading(true);
     const newData = await this.privateFetch(this.url("/api/getLastData/dom"));
+    if (seq !== this.stationSeq) return;
     if (newData != null) {
       this.domData.processData(newData);
     } else {
@@ -105,9 +110,11 @@ export class CController {
   }
 
   private async fetchDomTrendData() {
+    const seq = this.stationSeq;
     // No pre-clear: processTrendData replaces wholesale on success; on failure
     // the previous (valid) trend stays visible.
     const newData = await this.privateFetch(this.url("/api/getTrendData/dom"));
+    if (seq !== this.stationSeq) return;
     if (newData != null) this.domData.processTrendData(newData);
     await this.fetchDomHeatingData(true);
   }
@@ -117,11 +124,13 @@ export class CController {
     if (!force && this.domData.heatingStats != null && now - this.lastHeatingFetch < 60000) {
       return;
     }
+    const seq = this.stationSeq;
     this.lastHeatingFetch = now;
     const q = this.domData.getPowersQueryString();
     const newData = await this.privateFetch(
       this.url(`/api/loadHeatingData/dom${q ? `?${q}` : ""}`),
     );
+    if (seq !== this.stationSeq) return;
     if (newData != null) this.domData.processHeatingStats(newData);
   }
 
@@ -130,10 +139,12 @@ export class CController {
       console.debug("no station -> no data");
       return;
     }
+    const seq = this.stationSeq;
     this.stationData.setLoading(true);
     const newData = await this.privateFetch(
       this.url(`/api/getLastData/station/${this.stationCfg.STATION_ID}`),
     );
+    if (seq !== this.stationSeq) return;
     // Keep last-good readings on failure; re-check staleness and release the spinner.
     if (newData != null) {
       this.stationData.setData(newData);
@@ -151,10 +162,12 @@ export class CController {
     if (!force && this.stationData.dailyET0 != null && now - this.lastET0Fetch < 60000) {
       return;
     }
+    const seq = this.stationSeq;
     this.lastET0Fetch = now;
     const newData = await this.privateFetch(
       this.url(`/api/getDailyET0/station/${this.stationCfg.STATION_ID}`),
     );
+    if (seq !== this.stationSeq) return;
     if (newData != null) this.stationData.setDailyET0(newData);
   }
 
@@ -163,9 +176,11 @@ export class CController {
       console.debug("no station -> no trend data");
       return;
     }
+    const seq = this.stationSeq;
     const newData = await this.privateFetch(
       this.url(`/api/getTrendData/station/${this.stationCfg.STATION_ID}`),
     );
+    if (seq !== this.stationSeq) return;
     if (newData != null) this.stationData.setTrendData(newData);
   }
 
@@ -173,13 +188,16 @@ export class CController {
     if (this.stationCfg == null) {
       return;
     }
+    const seq = this.stationSeq;
     const newData = await this.privateFetch(
       this.url(`/api/loadRainData/station/${this.stationCfg.STATION_ID}`),
     );
+    if (seq !== this.stationSeq) return;
     if (newData != null) this.stationData.setRaindata(newData);
   }
 
   async fetchData() {
+    if (!this.stationID) return;
     if (this.stationID === "dom") {
       await Promise.all([this.fetchDomData(), this.fetchDomHeatingData()]);
     } else {
@@ -188,6 +206,7 @@ export class CController {
   }
 
   async fetchTrendData() {
+    if (!this.stationID) return;
     if (this.stationID === "dom") {
       await this.fetchDomTrendData();
     } else {

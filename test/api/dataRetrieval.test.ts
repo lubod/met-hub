@@ -441,20 +441,53 @@ describe("GET /api/loadHeatingData/dom", () => {
     mockVerifyToken.mockReturnValue(null);
     redisMock.hGet.mockResolvedValue(null);
     mockGetPublicStations.mockReturnValue(new Set(["dom"]));
+    mockGetStationsByUser.mockReturnValue(undefined);
+    mockHasEmailAccess.mockReturnValue(false);
     mockLoadHeatingData.mockClear();
   });
 
-  it("returns 200 and heating stats for public dom station", async () => {
+  it("denies unauthenticated access even if dom appears in publicStations (history ACL required)", async () => {
     const res = await request(app).get("/api/loadHeatingData/dom");
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 200 and heating stats for authorized user with dom access", async () => {
+    mockVerifyToken.mockReturnValue(userPayload());
+    configStoreMock.getUserById.mockResolvedValue({
+      id: TEST_USER_ID,
+      email: "friend@example.com",
+      given_name: "Friend",
+      family_name: "User",
+      isAdmin: false,
+    });
+    mockHasEmailAccess.mockImplementation(
+      (sid: string, email: string) => sid === "dom" && email === "friend@example.com",
+    );
+
+    const res = await request(app)
+      .get("/api/loadHeatingData/dom")
+      .set("Cookie", "jwt=valid-token");
     expect(res.status).toBe(200);
     expect(res.body.today.totalKWh).toBe(12.5);
     expect(mockLoadHeatingData).toHaveBeenCalledWith({});
   });
 
   it("passes parsed custom powers from query parameters", async () => {
-    const res = await request(app).get(
-      "/api/loadHeatingData/dom?living_room=4.5&guest_room=1.5",
+    mockVerifyToken.mockReturnValue(userPayload());
+    configStoreMock.getUserById.mockResolvedValue({
+      id: TEST_USER_ID,
+      email: "friend@example.com",
+      given_name: "Friend",
+      family_name: "User",
+      isAdmin: false,
+    });
+    mockHasEmailAccess.mockImplementation(
+      (sid: string, email: string) => sid === "dom" && email === "friend@example.com",
     );
+
+    const res = await request(app)
+      .get("/api/loadHeatingData/dom?living_room=4.5&guest_room=1.5")
+      .set("Cookie", "jwt=valid-token");
     expect(res.status).toBe(200);
     expect(mockLoadHeatingData).toHaveBeenCalledWith({
       living_room: 4.5,

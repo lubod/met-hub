@@ -125,6 +125,7 @@ class DomData {
       processHeatingStats: action,
       checkOldData: action,
       setLoading: action,
+      setStation: action,
       setUpDown: action,
       setViewMode: action,
       setHeatingInterval: action,
@@ -142,7 +143,15 @@ class DomData {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (typeof parsed === "object" && parsed !== null) {
-            this.roomPowers = { ...this.roomPowers, ...parsed };
+            const sanitized: Record<string, number> = { ...this.roomPowers };
+            for (const key of Object.keys(DOM_ROOM_HEATING_DEFAULTS)) {
+              const rawVal = (parsed as Record<string, unknown>)[key];
+              const numVal = Number(rawVal);
+              if (Number.isFinite(numVal)) {
+                sanitized[key] = Math.max(0.01, Math.min(20, numVal));
+              }
+            }
+            this.roomPowers = sanitized;
           }
         }
 

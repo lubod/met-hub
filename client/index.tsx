@@ -12,6 +12,7 @@ import App from "./app";
 import ChartsCtrl from "./charts/chartsCtrl";
 import { ISensor } from "../common/sensor";
 import ForecastCtrl from "./forecast/forecastCtrl";
+import SettingsCtrl from "./settings/settingsCtrl";
 import "./styles.css";
 import { IStation } from "../common/allStationsCfg";
 import { AllStationsCfgClient } from "../common/allStationsCfgClient";
@@ -32,6 +33,8 @@ export class AppContext {
   cCtrl: CController;
 
   forecastCtrl: ForecastCtrl;
+
+  settingsCtrl: SettingsCtrl;
 
   sseSource: ReconnectingEventSource | null = null;
 
@@ -54,6 +57,7 @@ export class AppContext {
     this.chartsCtrl = new ChartsCtrl(this.authCtrl.authData);
     this.cCtrl = new CController(this.authCtrl.authData);
     this.forecastCtrl = new ForecastCtrl(this.authCtrl.authData);
+    this.settingsCtrl = new SettingsCtrl();
   }
 
   reconnectEvents() {
@@ -82,7 +86,6 @@ export class AppContext {
     this.chartsCtrl.start();
     this.cCtrl.start();
     this.forecastCtrl.start();
-    this.reconnectEvents();
   }
 
   setMeasurementAndLoad(measurementDesc: ISensor) {

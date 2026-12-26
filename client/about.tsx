@@ -27,17 +27,7 @@ export async function handleGoogleLogin(response: CredentialResponse, authCtrl: 
         errBody?.msg || t("about.loginError", { status: res.status }),
       );
     }
-    const data = await res.json();
-    authCtrl.setAuth(
-      data.given_name,
-      data.family_name,
-      data.expiresAt,
-      data.id,
-      data.createdAt,
-      null,
-      data.email,
-    );
-    // Pick up the authoritative isAdmin flag and station list from the server.
+    // Fetch authoritative profile, isAdmin flag, station list, and reconnect SSE once.
     await authCtrl.fetchProfile();
   } catch (e) {
     console.error("google login failed:", e);

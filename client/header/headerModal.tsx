@@ -43,12 +43,8 @@ const HeaderModal = observer(({ appContext }: Props) => {
   async function submit(e: any) {
     e.preventDefault();
     if (submitting) return;
-    if (
-      (type === StationType.WU ||
-        type === StationType.Ecowitt ||
-        type === StationType.Json) &&
-      !passkey.trim()
-    ) {
+    const trimmedPasskey = passkey.trim();
+    if (trimmedPasskey.length < 12 || trimmedPasskey === "dummy") {
       setError(t("modal.passkeyRequired"));
       return;
     }
@@ -59,7 +55,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
         lon: parseFloat(lon),
         type,
         place,
-        passkey: passkey.trim() || "dummy",
+        passkey: trimmedPasskey,
         id: "",
         measurement: null as any,
         public: isPublic,
@@ -111,6 +107,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                           id="lat"
                           name="lat"
                           className="glass-input w-full"
+                          value={lat}
                           onChange={(e) => setLat(e.target.value)}
                         />
                       </div>
@@ -121,6 +118,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                           id="lon"
                           name="lon"
                           className="glass-input w-full"
+                          value={lon}
                           onChange={(e) => setLon(e.target.value)}
                         />
                       </div>
@@ -133,6 +131,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                           id="place"
                           name="place"
                           className="glass-input w-full"
+                          value={place}
                           onChange={(e) => setPlace(e.target.value)}
                         />
                       </div>
@@ -142,6 +141,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                           id="type"
                           name="type"
                           className="glass-select w-full"
+                          value={type}
                           onChange={(e) => setType(e.target.value as StationType)}
                         >
                           <option value={StationType.GoGenMe3900}>{t("modal.typeGoGen")}</option>
@@ -159,6 +159,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                         name="passkey"
                         placeholder={t("modal.passkeyPlaceholder")}
                         className="glass-input w-full"
+                        value={passkey}
                         onChange={(e) => setPasskey(e.target.value)}
                       />
                     </div>
@@ -201,7 +202,7 @@ const HeaderModal = observer(({ appContext }: Props) => {
                         {type === StationType.GoGenMe3900 && (
                           <div>
                             <div>{t("modal.gogenIntro")}</div>
-                            <div className="mt-2 text-sm space-y-1">
+                            <ol className="mt-2 text-sm space-y-1 list-decimal list-inside">
                               <li>{t("modal.gogenStep1")}</li>
                               <li>{t("modal.gogenStep2")}</li>
                               <li>{t("modal.gogenStep3")}</li>
@@ -212,33 +213,33 @@ const HeaderModal = observer(({ appContext }: Props) => {
                               <li>{t("modal.gogenStep8")}</li>
                               <li>{t("modal.gogenStep9")}</li>
                               <li>{t("modal.gogenStep10")}</li>
-                            </div>
+                            </ol>
                           </div>
                         )}
 
                         {type === StationType.Ecowitt && (
                           <div>
                             <div>{t("modal.ecowittIntro")}</div>
-                            <div className="mt-2 text-sm space-y-1 text-light/90">
+                            <ul className="mt-2 text-sm space-y-1 text-light/90 list-disc list-inside">
                               <li className="pl-2">Protocol: Ecowitt</li>
                               <li className="pl-2">Server: www.met-hub.com</li>
                               <li className="pl-2">Path: /data/report</li>
                               <li className="pl-2">PASSKEY: {passkey || t("modal.yourPasskey")}</li>
                               <li className="pl-2">Port: 80</li>
-                            </div>
+                            </ul>
                           </div>
                         )}
 
                         {type === StationType.WU && (
                           <div>
                             <div>{t("modal.wuIntro")}</div>
-                            <div className="mt-2 text-sm space-y-1 text-light/90">
+                            <ul className="mt-2 text-sm space-y-1 text-light/90 list-disc list-inside">
                               <li className="pl-2">Protocol: Wunderground</li>
                               <li className="pl-2">Server: www.met-hub.com</li>
                               <li className="pl-2">Path: /weatherstation/updateweatherstation.php</li>
                               <li className="pl-2">Station ID: {passkey || t("modal.yourPasskey")}</li>
                               <li className="pl-2">Port: 80</li>
-                            </div>
+                            </ul>
                           </div>
                         )}
 
@@ -246,8 +247,8 @@ const HeaderModal = observer(({ appContext }: Props) => {
                           <div>
                             <div>{t("modal.jsonIntro")}</div>
                             <div className="mt-2 text-sm space-y-2 bg-black/40 p-3 rounded-lg border border-white/10 font-mono break-all">
-                              <p className="text-sky-400">POST http://www.met-hub.com/api/ingest/{id}</p>
-                              <p className="text-amber-400">Headers: {"{"} &quot;x-passkey&quot;: &quot;{passkey || t("modal.yourPasskey")}&quot; {"}"}</p>
+                              <p className="text-cyan">POST http://www.met-hub.com/api/ingest/{id}</p>
+                              <p className="text-yellow">Headers: {"{"} &quot;x-passkey&quot;: &quot;{passkey || t("modal.yourPasskey")}&quot; {"}"}</p>
                               <p className="text-xs text-light/70 mt-1">{t("modal.jsonPayload")}</p>
                             </div>
                           </div>
