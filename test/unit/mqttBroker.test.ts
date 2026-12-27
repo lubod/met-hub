@@ -1,10 +1,14 @@
 import crypto from "crypto";
+import http from "http";
+import type { AddressInfo } from "net";
 import { EventEmitter } from "events";
+import WebSocket from "ws";
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import type { Client, PublishPacket, Subscription } from "aedes";
 
 import {
   initMqttBroker,
+  shutdownMqttBroker,
   republishAll,
   publishLast,
   publishMinute,
@@ -51,6 +55,7 @@ const redisMock = vi.hoisted(() => ({
     on: vi.fn(),
     connect: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn().mockResolvedValue(undefined),
   })),
 }));
 
@@ -413,5 +418,94 @@ describe("MQTT broker (mqttBroker.ts)", () => {
         { topic: "methub/priv1/availability", payload: "stale", retain: true },
       ]),
     );
+  });
+
+  it("supports multiple HTTP servers for upgrade handling and streams /mqtt via ws", async () => {
+    await shutdownMqttBroker();
+    const s1 = new EventEmitter();
+    const s2 = new EventEmitter();
+    try {
+      await initMqttBroker([s1 as never, s2 as never]);
+      expect(s1.listenerCount("upgrade")).toBe(1);
+      expect(s2.listenerCount("upgrade")).toBe(1);
+
+      for (const srv of [s1, s2]) {
+        const nonMqttSocket = { destroy: vi.fn() };
+        mqttSettings.enabled = false;
+        srv.emit("upgrade", { url: "/other" }, nonMqttSocket, Buffer.alloc(0));
+        expect(nonMqttSocket.destroy).not.toHaveBeenCalled();
+
+        const mqttSocket = { destroy: vi.fn() };
+        srv.emit("upgrade", { url: "/mqtt" }, mqttSocket, Buffer.alloc(0));
+        expect(mqttSocket.destroy).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      await shutdownMqttBroker();
+      mqttSettings.enabled = true;
+    }
+
+    const secret = "loopback-secret";
+    configStoreMock.getMqttCredHash.mockResolvedValue(sha256(secret));
+    const httpSrv = http.createServer();
+    try {
+      await initMqttBroker(httpSrv);
+      await new Promise<void>((resolve) => {
+        httpSrv.listen(0, "127.0.0.1", () => resolve());
+      });
+      const { port } = httpSrv.address() as AddressInfo;
+
+      // Send a minimal MQTT v3.1.1 CONNECT packet over WebSocket to exercise
+      // createWebSocketStream(ws) -> aedes.handle(...) end-to-end.
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/mqtt`);
+      try {
+        const connack = await new Promise<Buffer>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          let total = 0;
+          const timer = setTimeout(() => reject(new Error("CONNACK timeout")), 5000);
+          ws.once("error", (err) => {
+            clearTimeout(timer);
+            reject(err);
+          });
+          ws.once("open", () => {
+            const clientId = Buffer.from("t1");
+            const user = Buffer.from("u1");
+            const pass = Buffer.from(secret);
+            const varHeader = Buffer.from([
+              0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, // "MQTT"
+              0x04, // protocol level 3.1.1
+              0xc2, // username + password + clean session
+              0x00, 0x3c, // keepalive 60s
+            ]);
+            const encodeStr = (b: Buffer) => Buffer.concat([Buffer.from([0x00, b.length]), b]);
+            const body = Buffer.concat([varHeader, encodeStr(clientId), encodeStr(user), encodeStr(pass)]);
+            ws.send(Buffer.concat([Buffer.from([0x10, body.length]), body]));
+          });
+          ws.on("message", (data) => {
+            const buf = Buffer.from(data as Buffer);
+            chunks.push(buf);
+            total += buf.length;
+            if (total >= 4) {
+              clearTimeout(timer);
+              resolve(Buffer.concat(chunks));
+            }
+          });
+        });
+
+        // CONNACK packet: type 0x20, remaining len 0x02, flags 0x00, return code 0x00 (accepted)
+        expect(connack).toEqual(Buffer.from([0x20, 0x02, 0x00, 0x00]));
+      } finally {
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          await new Promise<void>((resolve) => {
+            ws.once("close", () => resolve());
+            ws.close();
+          });
+        }
+      }
+    } finally {
+      if (httpSrv.listening) {
+        await new Promise<void>((resolve) => httpSrv.close(() => resolve()));
+      }
+      await shutdownMqttBroker();
+    }
   });
 });

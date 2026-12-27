@@ -1,9 +1,7 @@
 import crypto from "crypto";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, createWebSocketStream } from "ws";
 import type { Server as HttpServer } from "http";
 import { Aedes, Client, PublishPacket, Subscription } from "aedes";
-import type { Duplex } from "node:stream";
-import websocketStream from "websocket-stream";
 import redisClient from "./redisClient";
 import * as configStore from "./configStore";
 import { getSettings, SETTINGS_CHANGED } from "./settings";
@@ -311,7 +309,9 @@ export function connectedClients(): number {
   return totalClients();
 }
 
-export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
+export async function initMqttBroker(
+  httpServer: HttpServer | HttpServer[],
+): Promise<void> {
   // v1: createBroker wires persistence + heartbeat; `new Aedes()` alone
   // leaves persistence undefined and crashes on the first retained publish.
   const instance = await Aedes.createBroker({});
@@ -388,21 +388,23 @@ export async function initMqttBroker(httpServer: HttpServer): Promise<void> {
 
   broker = instance;
 
-  // ws sockets don't emit byte-stream events; websocket-stream bridges them
-  // into the duplex stream aedes' MQTT parser consumes. The cast bridges the
-  // @types/ws socket to the DOM WebSocket websocket-stream's types expect.
+  // ws sockets don't emit byte-stream events; ws's createWebSocketStream
+  // bridges them into the duplex stream aedes' MQTT parser consumes.
   wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-  httpServer.on("upgrade", (req, socket, head) => {
-    const { pathname } = new URL(req.url ?? "/", "http://localhost");
-    if (pathname !== "/mqtt") return;
-    if (!getSettings().mqtt.enabled || connectedClients() >= MAX_CLIENTS) {
-      socket.destroy();
-      return;
-    }
-    wss?.handleUpgrade(req, socket, head, (ws) => {
-      instance.handle(websocketStream(ws as never));
+  const servers = Array.isArray(httpServer) ? httpServer : [httpServer];
+  for (const server of servers) {
+    server.on("upgrade", (req, socket, head) => {
+      const { pathname } = new URL(req.url ?? "/", "http://localhost");
+      if (pathname !== "/mqtt") return;
+      if (!getSettings().mqtt.enabled || connectedClients() >= MAX_CLIENTS) {
+        socket.destroy();
+        return;
+      }
+      wss?.handleUpgrade(req, socket, head, (ws) => {
+        instance.handle(createWebSocketStream(ws));
+      });
     });
-  });
+  }
 
   // Retained discovery/state republish: HA recovers after restarts, and
   // stays in sync when stations are added via the config-change channel.
