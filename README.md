@@ -157,11 +157,19 @@ only for the account matching `DOM_ACCESS_EMAIL` in
 
 ## 7. Deployment
 
-CI (`.github/workflows/main.yml`) runs on every push to `master`:
-lint → typecheck → unit/API tests → Docker build → push to
-`ghcr.io/lubod/met-hub{,-store}` tagged with the commit SHA and
-`latest`. The prod host's `upgrade` script pulls `:latest` and
-restarts.
+Releases are made on the development machine and sent to the prod host over
+SSH. GitHub Actions are turned off and `ghcr.io` gets no new images.
+
+```bash
+release met-hub              # bundle, lint, types, tests, build, send, switch
+release met-hub --build      # everything up to the build, the host is not contacted
+release met-hub --rollback   # back to the previous version
+```
+
+Only changed image layers travel. The services restart one by one, and the
+previous version comes back when one of them does not get healthy.
+`release` publishes the working folder including uncommitted files, so commit
+and push first.
 
 Notes for the prod host:
 
