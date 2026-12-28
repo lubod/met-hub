@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs the release tests on the pushed commit. Turn on once per clone: git config core.hooksPath githooks
+set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+command -v release > /dev/null || { echo "pre-push: no release command on this machine, tests skipped"; exit 0; }
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+done_sha=
+while read -r _ sha _ remote; do
+  [[ $sha =~ ^0+$ || $sha == "$done_sha" ]] && continue      # a deleted branch, or tested already
+  if git cat-file -e "$remote^{commit}" 2> /dev/null &&
+     git diff --quiet "$remote" "$sha" -- . ':(exclude,top,glob)*.md' ':(exclude,top)docs' ':(exclude,top)githooks'; then
+    echo "pre-push: only documentation changed, tests skipped"; continue
+  fi
+  release met-hub --test "$sha" < /dev/null || { echo "pre-push: tests failed, nothing was pushed"; exit 1; }
+  done_sha=$sha
+done
