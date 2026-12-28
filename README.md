@@ -157,19 +157,21 @@ only for the account matching `DOM_ACCESS_EMAIL` in
 
 ## 7. Deployment
 
-Releases are made on the development machine and sent to the prod host over
-SSH. GitHub Actions are turned off and `ghcr.io` gets no new images.
+Releases are prepared on the development machine and sent to the prod
+host over SSH, where they wait for the maintainer's approval. GitHub
+Actions are turned off and `ghcr.io` gets no new images.
 
 ```bash
-release met-hub              # bundle, lint, types, tests, build, send, switch
+release met-hub              # bundle, lint, types, tests, build, send
 release met-hub --build      # everything up to the build, the host is not contacted
-release met-hub --rollback   # back to the previous version
+release met-hub --status     # what is live and what is waiting
 ```
 
-Only changed image layers travel. The services restart one by one, and the
-previous version comes back when one of them does not get healthy.
-`release` publishes the working folder including uncommitted files, so commit
-and push first.
+Only changed image layers travel. After the approval (`approve met-hub`
+on the prod host, `--rollback` returns to the previous version) the
+services restart one by one, and the previous version comes back when
+one of them does not get healthy. `release` publishes the working folder
+including uncommitted files, so commit and push first.
 
 Notes for the prod host:
 
