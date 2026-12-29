@@ -1,4 +1,4 @@
-const CACHE_NAME = "methub-v5";
+const CACHE_NAME = "methub-v6";
 const ASSETS = [
   "/",
   "/index.js",

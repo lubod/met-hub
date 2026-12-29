@@ -52,7 +52,15 @@ declare global {
   }
 }
 
-const DOM_ACCESS_EMAIL = (process.env.DOM_ACCESS_EMAIL || "lubo.drobny@gmail.com").toLowerCase();
+const DOM_ACCESS_EMAIL = (process.env.DOM_ACCESS_EMAIL || "").trim().toLowerCase();
+
+function isDomAccessEmail(email?: string | null): boolean {
+  return (
+    Boolean(DOM_ACCESS_EMAIL) &&
+    Boolean(email) &&
+    email!.trim().toLowerCase() === DOM_ACCESS_EMAIL
+  );
+}
 
 async function checkAuth(
   req: Request,
@@ -103,11 +111,7 @@ async function checkAccess(
       if (allStationsCfg.hasEmailAccess?.(stationID, user.email)) {
         return;
       }
-      if (
-        stationID === "dom" &&
-        user.email &&
-        user.email.toLowerCase() === DOM_ACCESS_EMAIL.toLowerCase()
-      ) {
+      if (stationID === "dom" && isDomAccessEmail(user.email)) {
         return;
       }
     }
@@ -206,10 +210,7 @@ function canReceiveStationEvent(meta: SseClientMeta, stationID: string): boolean
     if (allStationsCfg.hasEmailAccess?.(stationID, meta.user.email)) {
       return true;
     }
-    if (
-      stationID === "dom" &&
-      meta.user.email.toLowerCase() === DOM_ACCESS_EMAIL
-    ) {
+    if (stationID === "dom" && isDomAccessEmail(meta.user.email)) {
       return true;
     }
   }
@@ -574,7 +575,7 @@ router.get(
 
     if (
       user != null &&
-      user.email.toLowerCase() === DOM_ACCESS_EMAIL &&
+      isDomAccessEmail(user.email) &&
       allStationsCfg.getStationByID("dom") != null
     ) {
       rs.add("dom");
@@ -587,9 +588,7 @@ router.get(
       const isShared =
         user != null &&
         (Boolean(allStationsCfg.hasEmailAccess?.(station.id, user.email)) ||
-          (station.id === "dom" &&
-            Boolean(user.email) &&
-            user.email.toLowerCase() === DOM_ACCESS_EMAIL));
+          (station.id === "dom" && isDomAccessEmail(user.email)));
       const canViewHistory = Boolean(isAdmin || isOwner || isShared);
       const item: Partial<IStation> = {
         id: station.id,
@@ -606,11 +605,7 @@ router.get(
       result.push(item);
     }
 
-    if (
-      !rs.has("dom") &&
-      user != null &&
-      user.email.toLowerCase() === DOM_ACCESS_EMAIL
-    ) {
+    if (!rs.has("dom") && user != null && isDomAccessEmail(user.email)) {
       result.push({
         id: "dom",
         lat: 0,
@@ -830,38 +825,54 @@ async function tryAutoClaim(identifier: string, req: Request): Promise<boolean> 
   const { bridge } = settingsService.getSettings();
   if (!bridge.autoClaim || !identifier) return false;
   if (identifier.length < 12 || identifier.length > 64) return false;
-  const day = new Date().toISOString().slice(0, 10);
-  const ip = req.ip ?? "unknown";
-  const capKey = `bridge:cap:${ip}:${day}`;
-  const perIp = await redisClient.incr(capKey);
-  if (perIp === 1) await redisClient.expire(capKey, 172_800);
-  if (perIp > bridge.autoClaimMaxPerDay) return false;
-  const currentTotal = Number((await redisClient.get("bridge:claimed:total")) ?? 0);
-  if (currentTotal >= 50) return false;
-  const total = await redisClient.incr("bridge:claimed:total");
-  if (total > 50) return false;
 
-  const id = crypto.randomBytes(4).toString("hex");
-  const payload =
-    req.method === "GET"
-      ? (req.query as Record<string, unknown>)
-      : ((req.body ?? {}) as Record<string, unknown>);
-  await allStationsCfg.addStation({
-    id,
-    lat: 0,
-    lon: 0,
-    type: sniffStationType(payload),
-    place: `Intercepted ${identifier.slice(0, 12)}`,
-    passkey: identifier,
-    public: false,
-    owner: bridge.ownerId || (await configStore.getAdminId()) || "",
+  const task = addStationQueue.then(async () => {
+    if (allStationsCfg.getStationByPasskey(identifier) != null) {
+      return true;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const ip = req.ip ?? "unknown";
+    const capKey = `bridge:cap:${ip}:${day}`;
+    const perIp = await redisClient.incr(capKey);
+    if (perIp === 1) await redisClient.expire(capKey, 172_800);
+    if (perIp > bridge.autoClaimMaxPerDay) return false;
+    const currentTotal = Number((await redisClient.get("bridge:claimed:total")) ?? 0);
+    if (currentTotal >= 50) return false;
+    const total = await redisClient.incr("bridge:claimed:total");
+    if (total > 50) {
+      await redisClient.decr?.("bridge:claimed:total").catch(() => {});
+      return false;
+    }
+
+    const id = crypto.randomBytes(4).toString("hex");
+    const payload =
+      req.method === "GET"
+        ? (req.query as Record<string, unknown>)
+        : ((req.body ?? {}) as Record<string, unknown>);
+    try {
+      await allStationsCfg.addStation({
+        id,
+        lat: 0,
+        lon: 0,
+        type: sniffStationType(payload),
+        place: `Intercepted ${identifier.slice(0, 12)}`,
+        passkey: identifier,
+        public: false,
+        owner: bridge.ownerId || (await configStore.getAdminId()) || "",
+      });
+    } catch (err) {
+      await redisClient.decr?.("bridge:claimed:total").catch(() => {});
+      throw err;
+    }
+    console.info("bridge: auto-claimed station", id, "for", identifier.slice(0, 8));
+    return true;
   });
-  console.info("bridge: auto-claimed station", id, "for", identifier.slice(0, 8));
-  return true;
+  addStationQueue = task.catch(() => {});
+  return task;
 }
 
 function relayLater(url: string, init: RequestInit): void {
-  fetch(url, { ...init, signal: AbortSignal.timeout(10_000) })
+  fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(10_000) })
     .then(async (res) => {
       if (!res.ok) console.warn(`bridge: relay ${url} -> ${res.status}`);
     })

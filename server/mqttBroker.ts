@@ -96,7 +96,7 @@ function topicMatches(topic: string, filter: string): boolean {
   return f.length === t.length;
 }
 
-const DOM_ACCESS_EMAIL = (process.env.DOM_ACCESS_EMAIL || "lubo.drobny@gmail.com").toLowerCase();
+const DOM_ACCESS_EMAIL = (process.env.DOM_ACCESS_EMAIL || "").trim().toLowerCase();
 
 async function hasDomAccess(userId: string): Promise<boolean> {
   const [adminId, user] = await Promise.all([
@@ -105,7 +105,7 @@ async function hasDomAccess(userId: string): Promise<boolean> {
   ]);
   if (adminId && userId === adminId) return true;
   if (user?.isAdmin) return true;
-  if (user?.email && user.email.toLowerCase() === DOM_ACCESS_EMAIL) return true;
+  if (DOM_ACCESS_EMAIL && user?.email && user.email.trim().toLowerCase() === DOM_ACCESS_EMAIL) return true;
   if (user?.email && allStationsCfg.hasEmailAccess?.("dom", user.email)) {
     return true;
   }

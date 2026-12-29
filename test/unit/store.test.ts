@@ -12,6 +12,7 @@ const redisMock = vi.hoisted(() => ({
     on: vi.fn(),
     connect: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn().mockResolvedValue(undefined),
   })),
 }));
 
@@ -20,12 +21,15 @@ vi.mock("redis", () => ({
   commandOptions: (opts: unknown) => opts,
 }));
 
+const sharedRedisMock = vi.hoisted(() => ({
+  connect: vi.fn().mockResolvedValue(null),
+  disconnect: vi.fn().mockResolvedValue(null),
+  set: vi.fn().mockResolvedValue("OK"),
+}));
+
 // Mock shared redis
 vi.mock("../../server/redisClient", () => ({
-  default: {
-    connect: vi.fn().mockResolvedValue(null),
-    disconnect: vi.fn().mockResolvedValue(null),
-  },
+  default: sharedRedisMock,
 }));
 
 vi.mock("../../server/configStore", () => ({
@@ -47,16 +51,22 @@ vi.mock("../../server/configStore", () => ({
   listStationAccess: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("../../server/settings", () => ({
-  initSettings: vi.fn().mockResolvedValue(undefined),
-  getSettings: vi.fn(() => ({
+const mockGetSettings = vi.hoisted(() =>
+  vi.fn(() => ({
     retention: { enabled: false, days: 730, hour: 3 },
   })),
+);
+
+vi.mock("../../server/settings", () => ({
+  initSettings: vi.fn().mockResolvedValue(undefined),
+  getSettings: mockGetSettings,
 }));
+
+const mockRunRetention = vi.hoisted(() => vi.fn());
 
 vi.mock("../../server/retention", () => ({
   setRetentionTables: vi.fn(),
-  runRetention: vi.fn(),
+  runRetention: mockRunRetention,
 }));
 
 // Mock db store function
@@ -187,5 +197,52 @@ describe("Store Service Unit Tests", () => {
     ).toBe(true);
     expect(isTransientDbError(new Error("DB write failed"))).toBe(false);
     expect(isTransientDbError({ code: "22P02" })).toBe(false);
+  });
+
+  it("retries retentionTick after failure and records RETENTION_LAST_RUN on success", async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-28T03:05:00.000Z"));
+      mockGetSettings.mockReturnValue({
+        retention: { enabled: true, days: 730, hour: 3 },
+      });
+      sharedRedisMock.set.mockClear();
+      mockRunRetention
+        .mockReset()
+        .mockRejectedValueOnce(new Error("temporary DB outage"))
+        .mockResolvedValueOnce({
+          startedAt: "2026-12-28T03:05:00.000Z",
+          finishedAt: "2026-12-28T03:05:02.000Z",
+          tables: [],
+          totalDeleted: 0,
+          partial: false,
+          durationMs: 2000,
+        });
+
+      redisMock.xRead.mockImplementation(async () => new Promise(() => {}));
+      const freshStore = await import("../../server/store");
+
+      await freshStore.retentionTick();
+      expect(mockRunRetention).toHaveBeenCalledTimes(1);
+      expect(sharedRedisMock.set).not.toHaveBeenCalled();
+
+      // Should retry on the same day after failure
+      await freshStore.retentionTick();
+      expect(mockRunRetention).toHaveBeenCalledTimes(2);
+      expect(sharedRedisMock.set).toHaveBeenCalledWith(
+        "RETENTION_LAST_RUN",
+        "2026-12-28T03:05:02.000Z",
+      );
+
+      // Should not re-run again on the same day once succeeded
+      await freshStore.retentionTick();
+      expect(mockRunRetention).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      mockGetSettings.mockReturnValue({
+        retention: { enabled: false, days: 730, hour: 3 },
+      });
+    }
   });
 });

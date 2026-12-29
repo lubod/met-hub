@@ -62,7 +62,9 @@ async function deleteOldRows(
   }
 }
 
-export async function runRetention(): Promise<RetentionReport> {
+let activeRun: Promise<RetentionReport> | null = null;
+
+async function executeRetention(): Promise<RetentionReport> {
   const startedAt = new Date();
   const deadline = startedAt.getTime() + MAX_DURATION_MS;
   const { days } = getSettings().retention;
@@ -116,4 +118,12 @@ export async function runRetention(): Promise<RetentionReport> {
   report.finishedAt = new Date().toISOString();
   report.durationMs = Date.now() - startedAt.getTime();
   return report;
+}
+
+export function runRetention(): Promise<RetentionReport> {
+  if (activeRun) return activeRun;
+  activeRun = executeRetention().finally(() => {
+    activeRun = null;
+  });
+  return activeRun;
 }

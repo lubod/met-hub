@@ -15,7 +15,7 @@ graph TD
   App -- SSE Broadcast --> client[React SPA Frontend]
 ```
 
-- **Frontend**: Single Page Application built with React, styled using vanilla CSS, and managed by MobX controllers.
+- **Frontend**: Single Page Application built with React, styled using Tailwind CSS, and managed by MobX controllers.
 - **Backend (Express API)**: Coordinates user authentication, meteorological configuration registries, and serves raw/aggregated telemetry.
 - **Aggregator**: Aggregates raw minute streams into 1-minute clean database rows.
 - **Store Consumer**: Parses incoming messages from Redis stream queues and writes them into PostgreSQL tables.
@@ -40,6 +40,9 @@ Create a `met-hub.env` file in the root directory. Below are the key environment
 | `DOM_PASSKEY`                | Passkey for home automation ingestion (**required in prod** — boot fails without it) | `your-dom-passkey`            |
 | `ENV`                        | Environment mode (`dev` or `prod`)                                                   | `dev`                         |
 | `CORS_ORIGIN`                | Allowed browser origin (**required in prod** — boot fails without it)                | `https://www.met-hub.com`     |
+| `PORT`                       | HTTP listen port (default `8089`)                                                    | `8089`                        |
+| `LISTEN_HOST`                | Comma-separated bind addresses (default `0.0.0.0`)                                   | `127.0.0.1,172.30.0.1`        |
+| `DOM_ACCESS_EMAIL`           | Optional extra account email granted access to the built-in `dom` station            | `owner@example.com`           |
 | `INGEST_RATE_LIMIT`          | Ingest requests per 10 min per IP (default `600`)                                    | `600`                         |
 
 ## 3. Local Development
@@ -177,9 +180,8 @@ Notes for the prod host:
 
 - `DOM_PASSKEY` and `CORS_ORIGIN` must be set, or the API container
   refuses to boot.
-- `default.conf` references `snippets/self-signed.conf` and Certbot
-  certificates under `/etc/letsencrypt/` — these exist only on the
-  host; keep them in sync when rebuilding nginx there.
+- Set `LISTEN_HOST=127.0.0.1,172.30.0.1` when running behind Traefik on the
+  Docker bridge so port `8089` is not bound to the public interface.
 - After upgrading, clients fetch the new bundle on first reload
   (service worker cache version is bumped in `public/sw.js`).
 

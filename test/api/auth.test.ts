@@ -296,7 +296,7 @@ describe("GET /api/getAllStationsCfg", () => {
     configStoreMock.getAdminId.mockResolvedValue(TEST_ADMIN_ID);
     configStoreMock.getUserById.mockResolvedValue({
       id: TEST_ADMIN_ID,
-      email: "lubo.drobny@gmail.com",
+      email: "admin@example.com",
       given_name: "Admin",
       family_name: "User",
       isAdmin: true,

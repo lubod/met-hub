@@ -23,6 +23,8 @@ export default class AuthData {
 
   email: string | null = null;
 
+  loginError: string | null = null;
+
   constructor() {
     makeObservable(this, {
       id: observable,
@@ -34,10 +36,16 @@ export default class AuthData {
       location: observable,
       isAdmin: observable,
       email: observable,
+      loginError: observable,
       setLocation: action,
       setAuth: action,
       cancelAuth: action,
+      setLoginError: action,
     });
+  }
+
+  setLoginError(message: string | null) {
+    this.loginError = message;
   }
 
   setLocation(location: string) {
@@ -68,6 +76,7 @@ export default class AuthData {
     }
     this.isAdmin = isAdmin;
     this.email = email;
+    this.loginError = null;
   }
 
   cancelAuth() {
@@ -83,5 +92,6 @@ export default class AuthData {
     }
     this.isAdmin = null;
     this.email = null;
+    this.loginError = null;
   }
 }

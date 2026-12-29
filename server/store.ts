@@ -51,10 +51,20 @@ const client = createClient({
 client.on("error", (err) => console.error("Store Redis Client Error", err));
 
 let isShuttingDown = false;
+let configSub: ReturnType<typeof client.duplicate> | null = null;
 
 async function gracefulShutdown(signal: string) {
   console.info(`Store service received ${signal}. Starting graceful shutdown...`);
   isShuttingDown = true;
+  if (configSub) {
+    try {
+      await configSub.disconnect();
+      console.info("Store config watcher disconnected.");
+    } catch (err) {
+      console.error("Error closing Store config watcher:", err);
+    }
+    configSub = null;
+  }
   try {
     await client.quit();
     console.info("Store Redis client disconnected.");
@@ -214,16 +224,21 @@ setRetentionTables(() => {
 
 let lastRetentionDay = "";
 
-async function retentionTick(): Promise<void> {
+export async function retentionTick(): Promise<void> {
   if (isShuttingDown) return;
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
-  const { enabled, days, hour } = getSettings().retention;
+  const { enabled, hour } = getSettings().retention;
   if (!enabled) return; // off = no deletion, ever
   if (now.getUTCHours() !== hour || lastRetentionDay === today) return;
-  lastRetentionDay = today;
   try {
     const report = await runRetention();
+    lastRetentionDay = today;
+    try {
+      await redisClient.set("RETENTION_LAST_RUN", report.finishedAt);
+    } catch (err) {
+      console.error("store: failed to record RETENTION_LAST_RUN:", err);
+    }
     console.info("store: retention report:", JSON.stringify(report));
   } catch (err) {
     console.error("store: retention failed:", err);
@@ -240,6 +255,7 @@ async function startConfigWatcher() {
   // Pub/sub requires a dedicated connection; the main stream client cannot
   // enter subscriber mode while doing xRead.
   const sub = client.duplicate();
+  configSub = sub;
   sub.on?.("error", (err) => console.error("store: Redis pub/sub error:", err));
   await sub.connect();
   await sub.subscribe(STATIONS_CFG_CHANGED, (msg) => {

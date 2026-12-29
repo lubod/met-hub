@@ -50,9 +50,9 @@ describe("configStore", () => {
         return {
           admin: "u1",
           u1: JSON.stringify({
-            email: "lubo.drobny@gmail.com",
-            given_name: "Lubo",
-            family_name: "Drobny",
+            email: "admin@example.com",
+            given_name: "Admin",
+            family_name: "User",
           }),
           bad: "{not-json",
         };
@@ -85,7 +85,7 @@ describe("configStore", () => {
         return { u1: "hash-abc" };
       }
       if (hash === "MQTT_CREDS_INFO") {
-        return { u1: JSON.stringify({ email: "lubo.drobny@gmail.com", created: 1700000000000 }) };
+        return { u1: JSON.stringify({ email: "admin@example.com", created: 1700000000000 }) };
       }
       return {};
     });
@@ -101,7 +101,7 @@ describe("configStore", () => {
         return { rows: [{ owner_id: "u1" }] };
       }
       if (sql.includes("SELECT email FROM public.users WHERE id = $1")) {
-        return { rows: [{ email: "lubo.drobny@gmail.com" }] };
+        return { rows: [{ email: "admin@example.com" }] };
       }
       if (sql.includes("SELECT count(*)::int AS cnt FROM public.mqtt_credentials")) {
         return { rows: [{ cnt: 0 }] };
@@ -114,7 +114,7 @@ describe("configStore", () => {
     const userInsert = pgQueryMock.mock.calls.find(([s]) =>
       String(s).includes("INSERT INTO public.users"),
     );
-    expect(userInsert?.[1]).toEqual(["u1", "lubo.drobny@gmail.com", "Lubo", "Drobny", true]);
+    expect(userInsert?.[1]).toEqual(["u1", "admin@example.com", "Admin", "User", true]);
 
     const stationInserts = pgQueryMock.mock.calls.filter(([s]) =>
       String(s).includes("INSERT INTO public.stations"),
@@ -130,7 +130,7 @@ describe("configStore", () => {
     const mqttInsert = pgQueryMock.mock.calls.find(([s]) =>
       String(s).includes("INSERT INTO public.mqtt_credentials"),
     );
-    expect(mqttInsert?.[1]?.slice(0, 3)).toEqual(["u1", "hash-abc", "lubo.drobny@gmail.com"]);
+    expect(mqttInsert?.[1]?.slice(0, 3)).toEqual(["u1", "hash-abc", "admin@example.com"]);
   });
 
   it("migrateFromRedisIfNeeded skips Redis reads when PG tables already contain rows", async () => {

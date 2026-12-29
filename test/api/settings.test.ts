@@ -26,6 +26,7 @@ const redisMock = vi.hoisted(() => ({
   hDel: vi.fn().mockResolvedValue(1),
   hGetAll: vi.fn().mockResolvedValue({}),
   incr: vi.fn().mockResolvedValue(1),
+  decr: vi.fn().mockResolvedValue(0),
   expire: vi.fn().mockResolvedValue(1),
   publish: vi.fn().mockResolvedValue(1),
   zAdd: vi.fn().mockResolvedValue(1),
@@ -372,5 +373,66 @@ describe("Cloud bridge auto-claim (WU endpoint)", () => {
     // Only the per-IP counter may have incremented before the global cap check;
     // bridge:claimed:total must not be incremented after seeing 50.
     expect(redisMock.incr).not.toHaveBeenCalledWith("bridge:claimed:total");
+  });
+
+  it("rolls back bridge:claimed:total when addStation fails", async () => {
+    settingsState.current.bridge.autoClaim = true;
+    redisMock.get.mockResolvedValueOnce("0");
+    redisMock.decr.mockClear();
+    mockAddStation.mockRejectedValueOnce(new Error("db down"));
+
+    const res = await request(app)
+      .get("/weatherstation/updateweatherstation.php?ID=failclaim1234&dateutc=now&tempf=70");
+
+    expect(res.status).toBe(500);
+    expect(redisMock.decr).toHaveBeenCalledWith("bridge:claimed:total");
+  });
+
+  it("serializes concurrent auto-claim requests so the same passkey is claimed only once", async () => {
+    settingsState.current.bridge.autoClaim = true;
+    redisMock.get.mockResolvedValue("0");
+    let claimed = false;
+    mockGetStationByPasskey.mockImplementation((pk: string) =>
+      claimed && pk === "concurrent123"
+        ? makeTestStation({ id: "conc01", passkey: pk })
+        : undefined,
+    );
+    mockAddStation.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      claimed = true;
+    });
+
+    const [r1, r2] = await Promise.all([
+      request(app).get("/weatherstation/updateweatherstation.php?ID=concurrent123&dateutc=now&tempf=70"),
+      request(app).get("/weatherstation/updateweatherstation.php?ID=concurrent123&dateutc=now&tempf=70"),
+    ]);
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(mockAddStation).toHaveBeenCalledTimes(1);
+  });
+
+  it("relays upstream with redirect: 'error' to prevent SSRF via redirects", async () => {
+    settingsState.current.bridge.autoClaim = false;
+    settingsState.current.bridge.forwardUpstream = true;
+    mockGetStationByPasskey.mockReturnValue(
+      makeTestStation({ passkey: "abc123456789" }),
+    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("ok", { status: 200 }));
+    try {
+      const res = await request(app)
+        .get("/weatherstation/updateweatherstation.php?ID=abc123456789&dateutc=now&tempf=70");
+
+      expect(res.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ redirect: "error" }),
+      );
+    } finally {
+      fetchSpy.mockRestore();
+      settingsState.current.bridge.forwardUpstream = false;
+    }
   });
 });

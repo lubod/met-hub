@@ -11,6 +11,7 @@ import { t } from "./i18n/i18n";
 
 export async function handleGoogleLogin(response: CredentialResponse, authCtrl: AuthCtrl) {
   console.debug("google login", response);
+  authCtrl.authData.setLoginError(null);
   try {
     const res = await fetch("/api/googleLogin", {
       method: "POST",
@@ -31,7 +32,7 @@ export async function handleGoogleLogin(response: CredentialResponse, authCtrl: 
     await authCtrl.fetchProfile();
   } catch (e) {
     console.error("google login failed:", e);
-    alert(
+    authCtrl.authData.setLoginError(
       e instanceof Error && e.message
         ? t("about.signInFailed", { msg: e.message })
         : t("about.signInFailedRetry"),
