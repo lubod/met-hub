@@ -143,7 +143,7 @@ let ipCounter = 0;
 export class Server {
   output = "";
 
-  private procs: ChildProcess[] = [];
+  procs: ChildProcess[] = [];
 
   private constructor(
     readonly kind: Kind,
@@ -196,7 +196,8 @@ export class Server {
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "contract-"));
     const html = assembleHtml(dir, opts.html);
-    const port = opts.port ?? await freePort();
+    // The number of the Redis database belongs to this server only, a port picked at random may not.
+    const port = opts.port ?? 21_000 + index;
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "", HOME: dir, TZ: "UTC",
       PG_HOST: PG.host, PG_PORT: String(PG.port), PG_USER: PG.user, PG_PASSWORD: PG.password, PG_DB: db,
@@ -210,7 +211,8 @@ export class Server {
     }
     if (opts.web !== false) server.spawn(opts.role ?? "web");
     if (opts.web !== false) {
-      const up = await until(async () => (await server.get("/health").catch(() => null))?.status === 200, 20_000);
+      // Its own words first: on a port that is taken a different server would answer.
+      const up = await until(async () => /listening (at|on) /i.test(server.output) && (await server.get("/health").catch(() => null))?.status === 200, 20_000);
       if (!up) { const log = server.output; await server.stop(); throw new Error(`${kind} server did not start:\n${log}`); }
     }
     // After the web: on an empty database both processes of Node would create the same tables and one of them fails.
