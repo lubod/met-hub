@@ -102,13 +102,25 @@ class Aggregator {
     writeEvent(meas.getStationID(), "minute");
   }
 
+  // Two aggregators over the same Redis (an old and a new version during a release) would each get
+  // only a part of the samples. The first one to claim the minute does all the work.
+  async claimMinute(minute: number): Promise<boolean> {
+    const claimed = await redisClient.set(`aggregator:tick:${minute}`, "1", { NX: true, EX: 120 });
+    if (claimed == null) {
+      console.error("Another aggregator works on the same Redis, skipping", new Date(minute));
+    }
+    return claimed != null;
+  }
+
   async aggregate() {
     if (this.isShuttingDown) return;
     const to = Date.now() - (Date.now() % 60000) - 1;
     console.info("Aggregate", new Date(to));
 
-    this.activePromise = Promise.all(
-      this.measurements.map((meas) => this.aggregateMeasurement(meas, to))
+    this.activePromise = this.claimMinute(to + 1).then((claimed) =>
+      claimed
+        ? Promise.all(this.measurements.map((meas) => this.aggregateMeasurement(meas, to)))
+        : [],
     ).then(() => {
       this.activePromise = null;
     }).catch((e) => {

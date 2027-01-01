@@ -6,6 +6,7 @@ import { IMeasurement } from "../../server/measurement";
 // Hoist mock redisClient
 const redisMock = vi.hoisted(() => ({
   get: vi.fn().mockResolvedValue(null),
+  set: vi.fn().mockResolvedValue("OK"),
   eval: vi.fn().mockResolvedValue([]),
   zRangeByScore: vi.fn().mockResolvedValue([]),
   zRemRangeByScore: vi.fn().mockResolvedValue(0),
