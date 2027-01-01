@@ -41,5 +41,4 @@ url = "2.5.9"
 debug = "line-tables-only"
 
 [profile.release]
-lto = "thin"
 strip = true
