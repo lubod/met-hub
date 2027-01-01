@@ -5,6 +5,7 @@ import cors from "cors";
 import path from "path";
 import helmet from "helmet";
 import router from "./router";
+import { keepRawBody, mirrorToShadow } from "./shadowMirror";
 import { AppError } from "./state";
 
 const app = express();
@@ -72,22 +73,27 @@ export function setStaticCacheHeaders(res: Response, filePath: string): void {
 }
 
 app.use(express.static(publicDirectoryPath, { setHeaders: setStaticCacheHeaders }));
-app.use(express.urlencoded({ extended: true, limit: "32kb" }));
+app.use(express.urlencoded({ extended: true, limit: "32kb", verify: keepRawBody }));
 app.use(cookieParser());
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "32kb", verify: keepRawBody }));
 
 // Health check is before the rate limiter so it doesn't count against limits
 app.get("/health", (req: Request, res: Response) => {
   res.status(200).json({ status: "ok" });
 });
 
-app.use("/setData", ingestLimiter);
-app.use("/setDomData", ingestLimiter);
-app.use("/weatherstation/updateweatherstation.php", ingestLimiter);
-app.use("/data/report", ingestLimiter);
-app.use("/api/ingest", ingestLimiter);
+const ingestPaths = [
+  "/setData",
+  "/setDomData",
+  "/weatherstation/updateweatherstation.php",
+  "/data/report",
+  "/api/ingest",
+];
+app.use(ingestPaths, ingestLimiter);
 
 app.use(limiter);
+
+app.use(ingestPaths, mirrorToShadow);
 
 const sendIndexHtml = (_req: Request, res: Response) => {
   res.setHeader("Cache-Control", "no-cache");
