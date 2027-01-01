@@ -17,6 +17,7 @@ describe("STATION_DB_SENSORS", () => {
     const expected = STATION_SENSORS.map((s) => s.col).filter(
       (c) => !excluded.includes(c),
     );
+    expect(STATION_DB_SENSORS.map((s) => s.col)).toEqual(expected);
   });
 
   it("still exposes maxdailygust/totalrain on the full list for UI panels", () => {
