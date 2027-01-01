@@ -19,15 +19,20 @@ pub fn refuse<T>() -> AppResult<T> {
     fail(503, "Read-only preview")
 }
 
-/// Tables of the shadow are created when the first minute of a station comes.
+/// Tables of the shadow are created when the first minute of a station comes. The live one may be a view over an older table,
+/// that has no key to copy, so the key is always made here.
 pub async fn store(app: &App, id: &str, data: &Value) -> Result<()> {
     let first = history::store(&app.pg, SHADOW_SCHEMA, id, data).await;
     let Err(e) = &first else { return first };
-    if e.downcast_ref::<sqlx::Error>().is_none_or(|e| error::pg_code(e).as_deref() != Some("42P01")) {
-        return first;
-    }
     ensure!(is_valid_id(id), "Invalid stationID: {id}");
-    let sql = format!("CREATE TABLE IF NOT EXISTS {SHADOW_SCHEMA}.\"station_{id}\" (LIKE public.\"station_{id}\" INCLUDING ALL)");
+    let table = format!("{SHADOW_SCHEMA}.\"station_{id}\"");
+    let sql = match e.downcast_ref::<sqlx::Error>().and_then(error::pg_code).as_deref() {
+        // no such table
+        Some("42P01") => format!("CREATE TABLE IF NOT EXISTS {table} (LIKE public.\"station_{id}\" INCLUDING ALL EXCLUDING INDEXES, PRIMARY KEY (\"timestamp\"))"),
+        // no key, the first version of the shadow made such tables
+        Some("42P10") => format!("ALTER TABLE {table} ADD PRIMARY KEY (\"timestamp\")"),
+        _ => return first,
+    };
     sqlx::query(&sql).execute(&app.pg).await?;
     history::store(&app.pg, SHADOW_SCHEMA, id, data).await
 }

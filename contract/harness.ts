@@ -209,11 +209,12 @@ export class Server {
       for (const f of ["main.js", "store.js"]) fs.copyFileSync(path.join(ROOT, "esdist/be", f), path.join(dir, f));
     }
     if (opts.web !== false) server.spawn(opts.role ?? "web");
-    if (opts.store) server.spawn("store");
     if (opts.web !== false) {
       const up = await until(async () => (await server.get("/health").catch(() => null))?.status === 200, 20_000);
       if (!up) { const log = server.output; await server.stop(); throw new Error(`${kind} server did not start:\n${log}`); }
     }
+    // After the web: on an empty database both processes of Node would create the same tables and one of them fails.
+    if (opts.store) server.spawn("store");
     return server;
   }
 
@@ -309,7 +310,13 @@ export async function seedBase(pool: pg.Pool) {
   }
   let i = 0;
   for (const s of STATIONS) {
-    await pool.query(`CREATE TABLE public."station_${s.id}" (${TELEMETRY_COLUMNS})`);
+    if (s.id === "gogen001") {
+      // The oldest stations in production are views over tables from before the identifiers were quoted.
+      await pool.query(`CREATE TABLE public.old_gogen (${TELEMETRY_COLUMNS})`);
+      await pool.query(`CREATE VIEW public."station_${s.id}" AS SELECT * FROM public.old_gogen`);
+    } else {
+      await pool.query(`CREATE TABLE public."station_${s.id}" (${TELEMETRY_COLUMNS})`);
+    }
     await pool.query(
       `INSERT INTO stations (id, owner_id, place, type, lat, lon, passkey, is_public, created_at) VALUES ($1,$2,$3,$4,48.15,17.11,$5,$6, now() + $7 * interval '1 second')`,
       [s.id, s.owner, s.place, s.type, s.passkey, s.pub, i - 100],

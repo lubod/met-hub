@@ -8,6 +8,9 @@ let shadow: Server;
 beforeAll(async () => {
   const port = await freePort();
   live = await Server.start({ kind: "node", store: true, env: { SHADOW_URL: `http://127.0.0.1:${port}` } });
+  // Left by the first version of the shadow: a copy of a view has no key.
+  await live.pool.query("CREATE SCHEMA shadow");
+  await live.pool.query("CREATE TABLE shadow.station_ecowitt1 (LIKE public.station_ecowitt1)");
   shadow = await Server.start({ kind: "rust", role: "all", port, shadowOf: live });
 });
 afterAll(async () => { await shadow?.stop(); await live?.stop(); });
