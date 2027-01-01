@@ -11,7 +11,10 @@ npm install
 (cd .. && npm run build) && npm run test:node
 (cd ../backend && cargo build) && npm run test:rust
 npm run parity        # both servers side by side with random samples, and the shadow mode
+(cd ../web && npm run build) && npm run browser   # the new frontend in Chromium, on both servers
 ```
 
 `PARITY_SEED=7 PARITY_ROUNDS=2500 npm run parity` tries another random series. Three files wait for a full minute,
 because the aggregator works once a minute.
+
+The browser comes from `npx playwright install chromium`. `CHROMIUM=/path/to/chrome` uses another one.

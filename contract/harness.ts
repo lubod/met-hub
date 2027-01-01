@@ -73,8 +73,12 @@ export async function freePort(): Promise<number> {
   });
 }
 
-function assembleHtml(dir: string) {
+function assembleHtml(dir: string, built?: string) {
   const html = path.join(dir, "html");
+  if (built) {
+    fs.cpSync(built, html, { recursive: true });
+    return html;
+  }
   fs.mkdirSync(path.join(html, "icons"), { recursive: true });
   fs.writeFileSync(path.join(html, "index.html"), "<!doctype html><title>contract</title>");
   fs.writeFileSync(path.join(html, "index.js"), "console.log('contract')");
@@ -156,6 +160,8 @@ export class Server {
     kind?: Kind; env?: Record<string, string>; store?: boolean; web?: boolean; role?: string; port?: number;
     /** Runs next to this live server: the same PostgreSQL database, its own Redis database. */
     shadowOf?: Server;
+    /** Folder of a built frontend. Without it the server has only a few stub files. */
+    html?: string;
     seed?: (pool: pg.Pool) => Promise<void>;
   } = {}): Promise<Server> {
     const kind = opts.kind ?? ((process.env.CONTRACT_TARGET as Kind) || "node");
@@ -189,7 +195,7 @@ export class Server {
     if (opts.seed) await opts.seed(pool);
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "contract-"));
-    const html = assembleHtml(dir);
+    const html = assembleHtml(dir, opts.html);
     const port = opts.port ?? await freePort();
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "", HOME: dir, TZ: "UTC",
