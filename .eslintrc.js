@@ -1,4 +1,6 @@
 module.exports = {
+  // packages of their own
+  ignorePatterns: ["contract/", "web/"],
   env: {
     browser: true,
     es2021: true,

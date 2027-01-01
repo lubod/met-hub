@@ -13,5 +13,6 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "experimentalDecorators": true
-  }
+  },
+  "exclude": ["node_modules", "dist", "esdist", "contract", "web"]
 }
