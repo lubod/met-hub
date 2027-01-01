@@ -1,5 +1,8 @@
 # Met-Hub: Meteorological Dashboard
 
+> The server is moving from Node to Rust and the frontend to React 19. Both versions live here side by side until the
+> move is finished, see [The move to Rust](#9-the-move-to-rust).
+
 Met-Hub is a real-time meteorological data collection, storage, and visualization platform. It supports ingestion from various weather station hardware models, real-time telemetry streaming via Server-Sent Events (SSE), and a modern single-page dashboard.
 
 ## 1. System Architecture
@@ -74,8 +77,9 @@ docker compose -f docker-compose-local.yml up -d --build
 
 The dashboard will be available at `http://localhost:8089`. Services
 restart automatically (`unless-stopped`) and wait for Redis readiness.
-Station config changes made through the UI or scripts that publish
-`STATIONS_CFG_CHANGED` hot-reload into both `met-hub` and `met-hub-store`.
+Station config changes made through the UI reach `met-hub-store` over the Redis channel
+`STATIONS_CFG_CHANGED`. After a change made by a script, restart the Node `met-hub` too, it does not listen to the channel
+(the Rust one does).
 
 ### Step 4: Ingest Test Data
 
@@ -183,7 +187,7 @@ Notes for the prod host:
 - Set `LISTEN_HOST=127.0.0.1,172.30.0.1` when running behind Traefik on the
   Docker bridge so port `8089` is not bound to the public interface.
 - After upgrading, clients fetch the new bundle on first reload
-  (service worker cache version is bumped in `public/sw.js`).
+  (service worker cache version is bumped in `public/sw.js`, the build in `web/` does it by itself).
 
 ## 8. Development Notes
 
@@ -201,3 +205,47 @@ Notes for the prod host:
   consumed atomically (Lua), aggregated minutes flow through the
   `toStore` stream into PostgreSQL, and failures land in
   `toStore:DLQ`.
+
+## 9. The move to Rust
+
+| Old | New | |
+| --- | --- | --- |
+| `server/`, `common/` | `backend/` | One Rust program with the roles `web`, `store` and `all`. The API, the keys in Redis and the PostgreSQL schema are the same, so both servers can take turns on the same data. It has no MQTT broker. |
+| `client/` | `web/` | Vite, React 19, Recharts 3, Tailwind 4. Looks the same and works with both servers. |
+| `test/` | `contract/`, tests inside `backend/` and `web/` | `contract/` tests a running server from outside, the same way for Node and Rust. |
+
+```bash
+cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd web && npm ci && npm run check && npm test && npm run build     # `npm run dev` uses a server on :8089, or $BACKEND
+```
+
+`cargo test` also writes the types of the API to `web/src/api/`, commit them together with the change. `contract/README.md`
+describes the tests against both servers. `web/visual/compare.ts` takes pictures of the old and the new frontend and compares
+them pixel by pixel.
+
+The images (`Dockerfile`) take finished builds: `web/dist` and a static `dist/met-hub`, made like this:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src/backend rust:1.92-alpine sh -ec 'cargo build --release --locked && cp target/release/met-hub ../dist/'
+```
+
+| Target | What runs |
+| --- | --- |
+| `met-hub`, `met-hub-store` | Node with the old frontend, Node store |
+| `met-hub-new-web` | Node with the new frontend |
+| `rust-web`, `rust-store` | the same two services in Rust |
+| `rust` | everything in one process |
+
+### Shadow mode
+
+The new server can run next to the live one and prove that it computes the same:
+
+- The live Node server gets `SHADOW_URL=http://host:port` and sends there a copy of every sample after it has answered the station.
+  It never waits for the shadow, and a shadow that is down changes nothing.
+- The shadow runs the image `rust` with `SHADOW=1`, the same PostgreSQL and **its own Redis database** (`redis://host:6379/5`,
+  it refuses to start on number 0). It writes only to the PostgreSQL schema `shadow` and reads history from the live tables.
+  It deletes nothing, sends nothing on, and refuses changes of stations and settings.
+- Every hour it compares its minutes with the live ones and logs the result, a line with `parity`. The results are also in the table
+  `shadow.parity`. `met-hub parity 24` compares the last 24 hours at once.
+
+Two aggregators never work on the same data: the one that takes the key `aggregator:tick:<minute>` in Redis has that minute.
