@@ -1,0 +1,52 @@
+import { observer } from "mobx-react";
+import { LoadImg } from "../misc/loadImg";
+import Text from "../misc/text";
+import type { AppContext } from "../appContext";
+import Time from "../misc/time";
+import { t } from "../i18n/i18n";
+
+type Props = {
+  appContext: AppContext;
+};
+
+const DomHeader = observer(({ appContext }: Props) => (
+  <div className="flex flex-col gap-4">
+    <div className="flex flex-row justify-between">
+      <Text>{t("station.currentData")}</Text>
+      <button
+        type="button"
+        aria-label={t("header.reload")}
+        onClick={() => {
+          appContext.cCtrl.fetchData();
+          appContext.cCtrl.fetchTrendData();
+        }}
+      >
+        <LoadImg
+          rotate={appContext.cCtrl.domData.loading}
+          src="icons8-refresh-25.svg"
+          alt=""
+        />
+      </button>
+    </div>
+    <div className="flex flex-row">
+      <div className="flex flex-col gap-4 basis-1/2">
+        <Time
+          label={t("station.dataDate")}
+          time={appContext.cCtrl.domData.data.timestamp}
+          format="DD MMM YYYY"
+          old={appContext.cCtrl.domData.oldData}
+        />
+      </div>
+      <div className="flex flex-col gap-4 basis-1/2">
+        <Time
+          label={t("station.dataTime")}
+          time={appContext.cCtrl.domData.data.timestamp}
+          format="HH:mm:ss"
+          old={appContext.cCtrl.domData.oldData}
+        />
+      </div>
+    </div>
+  </div>
+));
+
+export default DomHeader;

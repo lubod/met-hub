@@ -4,7 +4,7 @@
 met-hub.env
 
 # Ignore node modules and coverage
-node_modules
+**/node_modules
 npm-debug.log
 coverage
 
@@ -12,3 +12,12 @@ coverage
 .DS_Store
 .git
 .gitignore
+
+# Only the outputs of the builds go into the images
+backend
+contract
+test
+tests
+web/src
+web/test
+web/visual

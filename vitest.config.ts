@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    // packages of their own
+    exclude: ["node_modules/**", "web/**", "contract/**", "tests/**"],
     setupFiles: ["./test/setup.ts"],
     coverage: {
       provider: "v8",

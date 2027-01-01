@@ -1,0 +1,5 @@
+{
+  "plugins": ["react", "typescript", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["src/api", "src/sw.js"]
+}
